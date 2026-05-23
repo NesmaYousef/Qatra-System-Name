@@ -4,6 +4,7 @@ import { LogOut, Bell, Menu, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useGetCurrentAuthUser, useGetMyRole, useListNotifications } from "@workspace/api-client-react";
+import { OfflineBanner } from "@/components/driver/OfflineBanner";
 
 export function Shell({ children, role }: { children: React.ReactNode; role: string }) {
   const { logout } = useAuth();
@@ -95,6 +96,7 @@ export function Shell({ children, role }: { children: React.ReactNode; role: str
           </div>
         </div>
       </header>
+      {role === "driver" && <OfflineBanner />}
       <main className="flex-1 container max-w-screen-2xl py-6">
         {children}
       </main>
