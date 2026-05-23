@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useGetCurrentAuthUser, useGetMyRole, useListNotifications } from "@workspace/api-client-react";
 import { OfflineBanner } from "@/components/driver/OfflineBanner";
+import { CitizenOfflineBanner } from "@/components/citizen/CitizenOfflineBanner";
 
 export function Shell({ children, role }: { children: React.ReactNode; role: string }) {
   const { logout } = useAuth();
@@ -97,6 +98,7 @@ export function Shell({ children, role }: { children: React.ReactNode; role: str
         </div>
       </header>
       {role === "driver" && <OfflineBanner />}
+      {role === "citizen" && <CitizenOfflineBanner />}
       <main className="flex-1 container max-w-screen-2xl py-6">
         {children}
       </main>

@@ -2,7 +2,7 @@ const DB_NAME = "qatra-offline";
 const DB_VERSION = 1;
 const STORE = "queue";
 
-export type QueuedOpType = "gps" | "proof" | "start_task" | "accept_task" | "reject_task";
+export type QueuedOpType = "gps" | "proof" | "start_task" | "accept_task" | "reject_task" | "signal";
 
 export interface QueuedOp {
   id: string;
