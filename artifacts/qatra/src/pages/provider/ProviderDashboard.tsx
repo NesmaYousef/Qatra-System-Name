@@ -9,7 +9,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Shell } from "@/components/layout/Shell";
 import { Truck, MapPin, Package, DollarSign, ShoppingCart, Users, Activity, Clock, CheckCircle } from "lucide-react";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
 type Mode = "humanitarian" | "commercial" | "both";
 

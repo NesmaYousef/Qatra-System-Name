@@ -16,7 +16,7 @@ import {
   deliveryProofsTable,
   usersTable,
 } from "@workspace/db";
-import { eq, and, desc, inArray, or } from "drizzle-orm";
+import { eq, and, desc, inArray, or, isNull } from "drizzle-orm";
 import { guardRole } from "../middlewares/requireRole";
 import { createNotification } from "../lib/events";
 
@@ -271,6 +271,7 @@ router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Res
     .where(and(
       idOrPhoneCondition,
       eq(driversTable.driverType, "independent"),
+      isNull(driversTable.providerId),
     ))
     .limit(1);
 
