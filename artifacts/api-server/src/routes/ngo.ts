@@ -47,6 +47,21 @@ router.post("/apply", async (req: Request, res: Response) => {
   await db.insert(userRolesTable).values({ userId: req.user!.id, role: "ngo", status: "pending", profileId: ngo.id })
     .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "ngo", status: "pending", profileId: ngo.id, updatedAt: new Date() } });
 
+  // Notify all platform admins about the new application
+  const adminRoles = await db.select({ userId: userRolesTable.userId })
+    .from(userRolesTable)
+    .where(and(eq(userRolesTable.role, "admin"), eq(userRolesTable.status, "approved")));
+
+  await Promise.all(adminRoles.map(a =>
+    createNotification({
+      userId: a.userId,
+      type: "task_invitation",
+      message: `New NGO application pending review: "${ngo.orgName}"${ngo.contactEmail ? ` (${ngo.contactEmail})` : ""}.`,
+      entityId: ngo.id,
+      entityType: "ngo_application",
+    })
+  ));
+
   res.status(201).json(ngo);
 });
 
@@ -264,6 +279,17 @@ router.post("/me/distribution-tasks", async (req: Request, res: Response) => {
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const { zoneId, quantityLiters, scheduledAt, assignedProviderIds, notes } = req.body;
 
+  // Validate all assigned providers are approved
+  if (assignedProviderIds?.length) {
+    const approvedProviders = await db.select({ id: providersTable.id })
+      .from(providersTable)
+      .where(and(inArray(providersTable.id, assignedProviderIds), eq(providersTable.status, "approved")));
+    if (approvedProviders.length !== assignedProviderIds.length) {
+      res.status(400).json({ error: "All assigned providers must have approved status" });
+      return;
+    }
+  }
+
   const [task] = await db.insert(distributionTasksTable).values({
     ngoId: ngo.id,
     zoneId,
@@ -400,6 +426,18 @@ router.patch("/me/distribution-tasks/:id", async (req: Request, res: Response) =
   if (req.body.notes !== undefined) patch.notes = req.body.notes;
   const [task] = await db.update(distributionTasksTable).set(patch).where(and(eq(distributionTasksTable.id, (req.params.id as string)), eq(distributionTasksTable.ngoId, ngo.id))).returning();
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
+
+  // Emit delivery_complete notification to the NGO user when a task is marked delivered
+  if (req.body.status === "delivered") {
+    await createNotification({
+      userId: req.user!.id,
+      type: "delivery_complete",
+      message: `Distribution task has been marked as delivered. Zone delivery confirmed.`,
+      entityId: task.id,
+      entityType: "distribution_task",
+    });
+  }
+
   res.json({
     id: task.id,
     ngoId: task.ngoId,
@@ -464,12 +502,25 @@ router.get("/me/providers/:providerId/performance", async (req: Request, res: Re
   const delivered = stats?.delivered ?? 0;
   const onTime = stats?.onTime ?? 0;
   const zonesServed = stats?.zonesServed ?? 0;
+  const completionRate = total > 0 ? delivered / total : 0;
+  const onTimeRate = delivered > 0 ? onTime / delivered : 0;
+
+  // Emit performance_alert to the NGO user if completion rate is below 70% (min 5 tasks)
+  if (total >= 5 && completionRate < 0.7) {
+    await createNotification({
+      userId: req.user!.id,
+      type: "performance_alert",
+      message: `Performance alert: ${provider.companyName} has a completion rate of ${Math.round(completionRate * 100)}%, which is below the 70% threshold.`,
+      entityId: provider.id,
+      entityType: "provider",
+    });
+  }
 
   res.json({
     providerId: provider.id,
     companyName: provider.companyName,
-    completionRate: total > 0 ? delivered / total : 0,
-    onTimeRate: delivered > 0 ? onTime / delivered : 0,
+    completionRate,
+    onTimeRate,
     deliveriesCompleted: delivered,
     zonesServed,
   });

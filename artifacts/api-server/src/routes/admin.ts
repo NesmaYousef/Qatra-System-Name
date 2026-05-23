@@ -92,6 +92,10 @@ router.patch("/applications/ngos/:id/reject", async (req: Request, res: Response
   const [ngo] = await db.update(ngosTable).set({ status: "rejected", rejectionReason: reason }).where(eq(ngosTable.id, id)).returning();
   if (!ngo) { res.status(404).json({ error: "Not found" }); return; }
 
+  // Revoke portal access immediately by setting role status to rejected
+  await db.insert(userRolesTable).values({ userId: ngo.userId, role: "ngo", status: "rejected", profileId: ngo.id })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { status: "rejected", updatedAt: new Date() } });
+
   await Promise.all([
     writeAuditLog({
       actorId: req.user!.id,
@@ -164,6 +168,10 @@ router.patch("/applications/providers/:id/reject", async (req: Request, res: Res
   const { reason } = req.body;
   const [provider] = await db.update(providersTable).set({ status: "rejected", rejectionReason: reason }).where(eq(providersTable.id, id)).returning();
   if (!provider) { res.status(404).json({ error: "Not found" }); return; }
+
+  // Revoke portal access immediately by setting role status to rejected
+  await db.insert(userRolesTable).values({ userId: provider.userId, role: "provider", status: "rejected", profileId: provider.id })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { status: "rejected", updatedAt: new Date() } });
 
   await Promise.all([
     writeAuditLog({

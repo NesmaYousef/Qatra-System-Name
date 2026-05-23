@@ -16,6 +16,7 @@ import {
 } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
 import { guardRole } from "../middlewares/requireRole";
+import { createNotification } from "../lib/events";
 
 const router = Router();
 
@@ -39,6 +40,22 @@ router.post("/apply", async (req: Request, res: Response) => {
   }).returning();
   await db.insert(userRolesTable).values({ userId: req.user!.id, role: "provider", status: "pending", profileId: provider.id })
     .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "provider", status: "pending", profileId: provider.id, updatedAt: new Date() } });
+
+  // Notify all platform admins about the new application
+  const adminRoles = await db.select({ userId: userRolesTable.userId })
+    .from(userRolesTable)
+    .where(and(eq(userRolesTable.role, "admin"), eq(userRolesTable.status, "approved")));
+
+  await Promise.all(adminRoles.map(a =>
+    createNotification({
+      userId: a.userId,
+      type: "task_invitation",
+      message: `New service provider application pending review: "${provider.companyName}"${provider.contactEmail ? ` (${provider.contactEmail})` : ""}.`,
+      entityId: provider.id,
+      entityType: "provider_application",
+    })
+  ));
+
   res.status(201).json(provider);
 });
 
