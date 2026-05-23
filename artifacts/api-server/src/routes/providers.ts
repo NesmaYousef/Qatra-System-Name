@@ -13,8 +13,9 @@ import {
   citizensTable,
   userRolesTable,
   driverInvitationsTable,
+  usersTable,
 } from "@workspace/db";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, inArray } from "drizzle-orm";
 import { guardRole } from "../middlewares/requireRole";
 import { createNotification } from "../lib/events";
 
@@ -41,7 +42,6 @@ router.post("/apply", async (req: Request, res: Response) => {
   await db.insert(userRolesTable).values({ userId: req.user!.id, role: "provider", status: "pending", profileId: provider.id })
     .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "provider", status: "pending", profileId: provider.id, updatedAt: new Date() } });
 
-  // Notify all platform admins about the new application
   const adminRoles = await db.select({ userId: userRolesTable.userId })
     .from(userRolesTable)
     .where(and(eq(userRolesTable.role, "admin"), eq(userRolesTable.status, "approved")));
@@ -91,6 +91,24 @@ router.get("/me/dashboard/humanitarian", async (req: Request, res: Response) => 
     db.select().from(driversTable).where(eq(driversTable.providerId, provider.id)),
   ]);
 
+  // Compute zoneStats: find zones covered by this provider's tasks
+  let zonesCovered = 0;
+  let highPriorityZones = 0;
+  if (tasks.length > 0) {
+    const distTaskIds = tasks.map(t => t.distributionTaskId).filter(Boolean) as string[];
+    if (distTaskIds.length > 0) {
+      const distTasks = await db.select({ zoneId: distributionTasksTable.zoneId })
+        .from(distributionTasksTable)
+        .where(inArray(distributionTasksTable.id, distTaskIds));
+      const zoneIds = [...new Set(distTasks.map(t => t.zoneId))];
+      zonesCovered = zoneIds.length;
+      if (zoneIds.length > 0) {
+        const zones = await db.select().from(zonesTable).where(inArray(zonesTable.id, zoneIds));
+        highPriorityZones = zones.filter(z => (z.signalCount ?? 0) * 5 >= 50).length;
+      }
+    }
+  }
+
   res.json({
     taskStats: {
       total: tasks.length,
@@ -103,7 +121,7 @@ router.get("/me/dashboard/humanitarian", async (req: Request, res: Response) => 
       active: drivers.filter(d => d.status === "active").length,
       idle: drivers.filter(d => d.status === "active").length,
     },
-    zoneStats: { covered: 0, highPriority: 0 },
+    zoneStats: { covered: zonesCovered, highPriority: highPriorityZones },
   });
 });
 
@@ -119,13 +137,24 @@ router.get("/me/dashboard/commercial", async (req: Request, res: Response) => {
   ]);
 
   const revenue = orders.filter(o => o.status === "delivered").reduce((s, o) => s + Number(o.totalAmount ?? 0), 0);
+
+  // Compute top subscription plans
+  const planCounts: Record<string, number> = {};
+  subscriptions.forEach(s => {
+    planCounts[s.planName] = (planCounts[s.planName] ?? 0) + 1;
+  });
+  const topSubscriptionPlans = Object.entries(planCounts)
+    .sort(([, a], [, b]) => b - a)
+    .slice(0, 5)
+    .map(([name, count]) => ({ name, count }));
+
   res.json({
     revenueTotal: revenue,
     platformFeeTotal: revenue * 0.05,
     pendingDisbursement: revenue * 0.95,
     activeSubscriptions: subscriptions.length,
     ordersThisMonth: orders.length,
-    topSubscriptionPlans: [],
+    topSubscriptionPlans,
   });
 });
 
@@ -183,13 +212,25 @@ router.post("/me/ngo-tasks/:taskId/assign-driver", async (req: Request, res: Res
     .returning();
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
 
-  // Create driver task
   await db.insert(driverTasksTable).values({
     driverId,
     providerNgoTaskId: task.id,
     taskType: "humanitarian",
     providerId: provider.id,
   });
+
+  // Notify the assigned driver
+  const [driver] = await db.select({ userId: driversTable.userId })
+    .from(driversTable).where(eq(driversTable.id, driverId));
+  if (driver) {
+    await createNotification({
+      userId: driver.userId,
+      type: "task_assigned",
+      message: `You have been assigned a new humanitarian delivery task by ${provider.companyName}.`,
+      entityId: task.id,
+      entityType: "provider_ngo_task",
+    });
+  }
 
   res.json({ id: task.id, distributionTaskId: task.distributionTaskId, providerId: task.providerId, zoneId: null, zoneName: null, quantityLiters: null, scheduledAt: null, status: task.status, assignedDriverId: task.assignedDriverId ?? null, createdAt: task.createdAt.toISOString() });
 });
@@ -200,7 +241,6 @@ router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Res
   const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
 
-  // Verify this provider owns the NGO task
   const [ownedTask] = await db.select().from(providerNgoTasksTable)
     .where(and(eq(providerNgoTasksTable.id, (req.params.taskId as string)), eq(providerNgoTasksTable.providerId, provider.id)));
   if (!ownedTask) { res.status(403).json({ error: "Forbidden" }); return; }
@@ -211,6 +251,22 @@ router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Res
     driverIdentifier,
     status: "pending",
   }).returning();
+
+  // If we can resolve the identifier to a known driver user, notify them
+  const [matchedDriver] = await db.select({ userId: driversTable.userId })
+    .from(driversTable)
+    .where(eq(driversTable.id, driverIdentifier))
+    .limit(1);
+  if (matchedDriver) {
+    await createNotification({
+      userId: matchedDriver.userId,
+      type: "task_invitation",
+      message: `${provider.companyName} has invited you to take on a delivery task.`,
+      entityId: invitation.id,
+      entityType: "driver_invitation",
+    });
+  }
+
   res.json({
     id: invitation.id,
     taskId: invitation.taskId,
@@ -243,7 +299,6 @@ router.post("/me/orders/:orderId/dispatch", async (req: Request, res: Response) 
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const { driverId } = req.body;
 
-  // Create driver task for this order
   const [order] = await db.select().from(deliveryOrdersTable).where(eq(deliveryOrdersTable.id, (req.params.orderId as string)));
   if (!order) { res.status(404).json({ error: "Order not found" }); return; }
   if (order.providerId !== provider.id) { res.status(403).json({ error: "Forbidden" }); return; }
@@ -258,6 +313,20 @@ router.post("/me/orders/:orderId/dispatch", async (req: Request, res: Response) 
 
   const [updated] = await db.update(deliveryOrdersTable).set({ status: "dispatched", taskId: driverTask.id })
     .where(eq(deliveryOrdersTable.id, (req.params.orderId as string))).returning();
+
+  // Notify the assigned driver
+  const [driver] = await db.select({ userId: driversTable.userId })
+    .from(driversTable).where(eq(driversTable.id, driverId));
+  if (driver) {
+    await createNotification({
+      userId: driver.userId,
+      type: "task_assigned",
+      message: `You have been dispatched for a commercial delivery order by ${provider.companyName}.`,
+      entityId: driverTask.id,
+      entityType: "driver_task",
+    });
+  }
+
   res.json({ ...updated, quantityLiters: updated.quantityLiters ? Number(updated.quantityLiters) : null, totalAmount: updated.totalAmount ? Number(updated.totalAmount) : null, providerName: provider.companyName });
 });
 
@@ -279,18 +348,26 @@ router.get("/me/drivers", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
-  let drivers = await db.select().from(driversTable).where(eq(driversTable.providerId, provider.id));
-  if (req.query.status) drivers = drivers.filter(d => d.status === req.query.status);
-  res.json(drivers.map(d => ({
-    id: d.id,
-    userId: d.userId,
-    driverType: d.driverType,
-    status: d.status,
-    phone: d.phone ?? null,
-    vehicleType: d.vehicleType ?? null,
+
+  let rows = await db.select({
+    driver: driversTable,
+    user: usersTable,
+  }).from(driversTable)
+    .leftJoin(usersTable, eq(driversTable.userId, usersTable.id))
+    .where(eq(driversTable.providerId, provider.id));
+
+  if (req.query.status) rows = rows.filter(r => r.driver.status === req.query.status);
+
+  res.json(rows.map(({ driver, user }) => ({
+    id: driver.id,
+    userId: driver.userId,
+    driverType: driver.driverType,
+    status: driver.status,
+    phone: driver.phone ?? null,
+    vehicleType: driver.vehicleType ?? null,
     activeTaskId: null,
-    firstName: null,
-    lastName: null,
+    firstName: user?.firstName ?? null,
+    lastName: user?.lastName ?? null,
   })));
 });
 
@@ -304,7 +381,19 @@ router.post("/me/drivers/:driverId/approve", async (req: Request, res: Response)
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   await db.insert(userRolesTable).values({ userId: driver.userId, role: "driver", status: "approved", profileId: driver.id })
     .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "driver", status: "approved", profileId: driver.id, updatedAt: new Date() } });
-  res.json({ id: driver.id, userId: driver.userId, driverType: driver.driverType, status: driver.status, phone: driver.phone ?? null, vehicleType: driver.vehicleType ?? null, activeTaskId: null, firstName: null, lastName: null });
+
+  // Notify the driver their application was approved
+  await createNotification({
+    userId: driver.userId,
+    type: "application_approved",
+    message: `Your driver application has been approved by ${provider.companyName}. You can now accept delivery tasks.`,
+    entityId: driver.id,
+    entityType: "driver",
+  });
+
+  const [user] = await db.select({ firstName: usersTable.firstName, lastName: usersTable.lastName })
+    .from(usersTable).where(eq(usersTable.id, driver.userId));
+  res.json({ id: driver.id, userId: driver.userId, driverType: driver.driverType, status: driver.status, phone: driver.phone ?? null, vehicleType: driver.vehicleType ?? null, activeTaskId: null, firstName: user?.firstName ?? null, lastName: user?.lastName ?? null });
 });
 
 // POST /providers/me/drivers/:driverId/reject
@@ -315,7 +404,19 @@ router.post("/me/drivers/:driverId/reject", async (req: Request, res: Response) 
   const [driver] = await db.update(driversTable).set({ status: "rejected" })
     .where(and(eq(driversTable.id, (req.params.driverId as string)), eq(driversTable.providerId, provider.id))).returning();
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
-  res.json({ id: driver.id, userId: driver.userId, driverType: driver.driverType, status: driver.status, phone: driver.phone ?? null, vehicleType: driver.vehicleType ?? null, activeTaskId: null, firstName: null, lastName: null });
+
+  // Notify the driver their application was rejected
+  await createNotification({
+    userId: driver.userId,
+    type: "application_rejected",
+    message: `Your driver application with ${provider.companyName} was not approved at this time.`,
+    entityId: driver.id,
+    entityType: "driver",
+  });
+
+  const [user] = await db.select({ firstName: usersTable.firstName, lastName: usersTable.lastName })
+    .from(usersTable).where(eq(usersTable.id, driver.userId));
+  res.json({ id: driver.id, userId: driver.userId, driverType: driver.driverType, status: driver.status, phone: driver.phone ?? null, vehicleType: driver.vehicleType ?? null, activeTaskId: null, firstName: user?.firstName ?? null, lastName: user?.lastName ?? null });
 });
 
 // GET /providers/me/map
@@ -324,24 +425,48 @@ router.get("/me/map", async (req: Request, res: Response) => {
   const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
 
-  const drivers = await db.select().from(driversTable).where(eq(driversTable.providerId, provider.id));
-  const zones = await db.select().from(zonesTable);
+  const [drivers, zones] = await Promise.all([
+    db.select({ driver: driversTable, user: usersTable })
+      .from(driversTable)
+      .leftJoin(usersTable, eq(driversTable.userId, usersTable.id))
+      .where(eq(driversTable.providerId, provider.id)),
+    db.select().from(zonesTable),
+  ]);
+
+  // Get latest GPS position per driver
+  const driverIds = drivers.map(r => r.driver.id);
+  let gpsMap = new Map<string, { lat: string; lng: string; taskId: string | null; recordedAt: Date }>();
+  if (driverIds.length > 0) {
+    const positions = await db.select()
+      .from(gpsPositionsTable)
+      .where(inArray(gpsPositionsTable.driverId, driverIds))
+      .orderBy(desc(gpsPositionsTable.recordedAt));
+    for (const pos of positions) {
+      if (!gpsMap.has(pos.driverId)) {
+        gpsMap.set(pos.driverId, { lat: pos.lat, lng: pos.lng, taskId: pos.taskId ?? null, recordedAt: pos.recordedAt });
+      }
+    }
+  }
 
   res.json({
-    drivers: drivers.map(d => ({
-      driverId: d.id,
-      driverName: `Driver ${d.id.slice(0, 8)}`,
-      lat: 31.5 + Math.random() * 0.1,
-      lng: 34.4 + Math.random() * 0.1,
-      taskId: null,
-      taskStatus: null,
-      updatedAt: new Date().toISOString(),
-    })),
+    drivers: drivers.map(({ driver, user }) => {
+      const gps = gpsMap.get(driver.id);
+      const name = user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : `Driver ${driver.id.slice(0, 8)}`;
+      return {
+        driverId: driver.id,
+        driverName: name,
+        lat: gps ? Number(gps.lat) : null,
+        lng: gps ? Number(gps.lng) : null,
+        taskId: gps?.taskId ?? null,
+        taskStatus: null,
+        updatedAt: gps ? gps.recordedAt.toISOString() : null,
+      };
+    }),
     zones: zones.map(z => ({
       zoneId: z.id,
       zoneName: z.name,
-      priorityScore: z.signalCount * 5,
-      signalCount: z.signalCount,
+      priorityScore: (z.signalCount ?? 0) * 5,
+      signalCount: z.signalCount ?? 0,
       boundary: z.boundary ?? null,
     })),
     proofs: [],

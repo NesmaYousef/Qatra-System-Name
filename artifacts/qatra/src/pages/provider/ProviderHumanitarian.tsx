@@ -3,19 +3,21 @@ import {
   useListProviderNgoTasks,
   useAcknowledgeNgoTask,
   useAssignDriverToTask,
+  useInviteIndependentDriver,
   useListProviderDrivers,
   getGetHumanitarianDashboardQueryKey,
   getListProviderNgoTasksQueryKey,
   getListProviderDriversQueryKey,
 } from "@workspace/api-client-react";
 import { Shell } from "@/components/layout/Shell";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useQueryClient } from "@tanstack/react-query";
-import { Activity, Truck, CheckCircle, Clock, Droplets, Calendar } from "lucide-react";
+import { Activity, Truck, CheckCircle, Clock, Droplets, Calendar, UserPlus } from "lucide-react";
 import { useState } from "react";
 
 const STATUS_COLORS: Record<string, string> = {
@@ -25,6 +27,8 @@ const STATUS_COLORS: Record<string, string> = {
   delivered: "bg-green-100 text-green-700 border-green-200",
 };
 
+type ActionMode = "assign" | "invite" | null;
+
 export default function ProviderHumanitarian() {
   const queryClient = useQueryClient();
   const { data: dashboard, isLoading: dashLoading } = useGetHumanitarianDashboard({ query: { queryKey: getGetHumanitarianDashboardQueryKey() } });
@@ -32,8 +36,12 @@ export default function ProviderHumanitarian() {
   const { data: drivers } = useListProviderDrivers({ status: "active" }, { query: { queryKey: getListProviderDriversQueryKey({ status: "active" }) } });
   const acknowledge = useAcknowledgeNgoTask();
   const assignDriver = useAssignDriverToTask();
-  const [assigningTask, setAssigningTask] = useState<string | null>(null);
+  const inviteDriver = useInviteIndependentDriver();
+
+  const [taskAction, setTaskAction] = useState<{ taskId: string; mode: ActionMode } | null>(null);
   const [driverSelections, setDriverSelections] = useState<Record<string, string>>({});
+  const [inviteIdentifiers, setInviteIdentifiers] = useState<Record<string, string>>({});
+  const [inviteSuccess, setInviteSuccess] = useState<Record<string, boolean>>({});
 
   function handleAcknowledge(taskId: string) {
     acknowledge.mutate({ taskId }, {
@@ -47,7 +55,20 @@ export default function ProviderHumanitarian() {
     assignDriver.mutate({ taskId, data: { driverId } }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListProviderNgoTasksQueryKey() });
-        setAssigningTask(null);
+        setTaskAction(null);
+      },
+    });
+  }
+
+  function handleInvite(taskId: string) {
+    const identifier = inviteIdentifiers[taskId]?.trim();
+    if (!identifier) return;
+    inviteDriver.mutate({ taskId, data: { driverIdentifier: identifier } }, {
+      onSuccess: () => {
+        setInviteSuccess(prev => ({ ...prev, [taskId]: true }));
+        setInviteIdentifiers(prev => ({ ...prev, [taskId]: "" }));
+        setTaskAction(null);
+        setTimeout(() => setInviteSuccess(prev => ({ ...prev, [taskId]: false })), 3000);
       },
     });
   }
@@ -93,53 +114,93 @@ export default function ProviderHumanitarian() {
             </div>
           ) : (
             <div className="space-y-3">
-              {tasks.map(task => (
-                <Card key={task.id} data-testid="task-card" className="border">
-                  <CardContent className="pt-4">
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="space-y-1 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-semibold">{task.zoneName ?? "Zone"}</span>
-                          <span className={`text-xs px-2 py-0.5 rounded-full border ${STATUS_COLORS[task.status] ?? "bg-gray-100"}`}>{task.status}</span>
-                        </div>
-                        <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
-                          {task.quantityLiters && <span className="flex items-center gap-1"><Droplets className="h-3.5 w-3.5" />{task.quantityLiters.toLocaleString()} L</span>}
-                          {task.scheduledAt && <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{new Date(task.scheduledAt).toLocaleDateString()}</span>}
-                        </div>
-                        {assigningTask === task.id && (
-                          <div className="flex gap-2 mt-2">
-                            <Select value={driverSelections[task.id] ?? ""} onValueChange={v => setDriverSelections(prev => ({ ...prev, [task.id]: v }))}>
-                              <SelectTrigger className="w-48" data-testid="driver-select"><SelectValue placeholder="Select driver" /></SelectTrigger>
-                              <SelectContent>
-                                {(drivers ?? []).map(d => <SelectItem key={d.id} value={d.id}>{d.firstName ?? d.id.slice(0, 8)}</SelectItem>)}
-                              </SelectContent>
-                            </Select>
-                            <Button size="sm" onClick={() => handleAssign(task.id)} disabled={!driverSelections[task.id] || assignDriver.isPending} data-testid="confirm-assign-btn">
-                              Assign
-                            </Button>
-                            <Button size="sm" variant="outline" onClick={() => setAssigningTask(null)}>Cancel</Button>
+              {tasks.map(task => {
+                const currentAction = taskAction?.taskId === task.id ? taskAction.mode : null;
+
+                return (
+                  <Card key={task.id} data-testid="task-card" className="border">
+                    <CardContent className="pt-4">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="space-y-1 flex-1">
+                          <div className="flex items-center gap-2">
+                            <span className="font-semibold">{task.zoneName ?? "Zone"}</span>
+                            <span className={`text-xs px-2 py-0.5 rounded-full border ${STATUS_COLORS[task.status] ?? "bg-gray-100"}`}>{task.status}</span>
                           </div>
-                        )}
+                          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+                            {task.quantityLiters && <span className="flex items-center gap-1"><Droplets className="h-3.5 w-3.5" />{task.quantityLiters.toLocaleString()} L</span>}
+                            {task.scheduledAt && <span className="flex items-center gap-1"><Calendar className="h-3.5 w-3.5" />{new Date(task.scheduledAt).toLocaleDateString()}</span>}
+                          </div>
+
+                          {/* Assign from roster */}
+                          {currentAction === "assign" && (
+                            <div className="flex gap-2 mt-2">
+                              <Select value={driverSelections[task.id] ?? ""} onValueChange={v => setDriverSelections(prev => ({ ...prev, [task.id]: v }))}>
+                                <SelectTrigger className="w-48" data-testid="driver-select"><SelectValue placeholder="Select driver" /></SelectTrigger>
+                                <SelectContent>
+                                  {(drivers ?? []).map(d => (
+                                    <SelectItem key={d.id} value={d.id}>
+                                      {d.firstName ? `${d.firstName} ${d.lastName ?? ""}`.trim() : `Driver ${d.id.slice(0, 8)}`}
+                                    </SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                              <Button size="sm" onClick={() => handleAssign(task.id)} disabled={!driverSelections[task.id] || assignDriver.isPending} data-testid="confirm-assign-btn">
+                                Assign
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => setTaskAction(null)}>Cancel</Button>
+                            </div>
+                          )}
+
+                          {/* Invite independent driver */}
+                          {currentAction === "invite" && (
+                            <div className="flex gap-2 mt-2">
+                              <Input
+                                className="w-56"
+                                placeholder="Driver ID or phone number"
+                                data-testid="invite-identifier-input"
+                                value={inviteIdentifiers[task.id] ?? ""}
+                                onChange={e => setInviteIdentifiers(prev => ({ ...prev, [task.id]: e.target.value }))}
+                                onKeyDown={e => e.key === "Enter" && handleInvite(task.id)}
+                              />
+                              <Button size="sm" onClick={() => handleInvite(task.id)} disabled={!inviteIdentifiers[task.id]?.trim() || inviteDriver.isPending} data-testid="confirm-invite-btn">
+                                Send Invite
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => setTaskAction(null)}>Cancel</Button>
+                            </div>
+                          )}
+
+                          {inviteSuccess[task.id] && (
+                            <p className="text-sm text-green-600 mt-1 flex items-center gap-1">
+                              <CheckCircle className="h-3.5 w-3.5" />Invitation sent successfully
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-col gap-2 shrink-0">
+                          {task.status === "pending" && (
+                            <Button size="sm" variant="outline" onClick={() => handleAcknowledge(task.id)} disabled={acknowledge.isPending} data-testid={`ack-btn-${task.id}`}>
+                              Acknowledge
+                            </Button>
+                          )}
+                          {(task.status === "pending" || task.status === "acknowledged") && !task.assignedDriverId && (
+                            <>
+                              <Button size="sm" onClick={() => setTaskAction({ taskId: task.id, mode: "assign" })} data-testid={`assign-btn-${task.id}`}>
+                                <Truck className="h-3.5 w-3.5 mr-1" />Assign Driver
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => setTaskAction({ taskId: task.id, mode: "invite" })} data-testid={`invite-btn-${task.id}`}>
+                                <UserPlus className="h-3.5 w-3.5 mr-1" />Invite Driver
+                              </Button>
+                            </>
+                          )}
+                          {task.assignedDriverId && (
+                            <Badge variant="secondary" className="text-xs">Driver assigned</Badge>
+                          )}
+                        </div>
                       </div>
-                      <div className="flex flex-col gap-2 shrink-0">
-                        {task.status === "pending" && (
-                          <Button size="sm" variant="outline" onClick={() => handleAcknowledge(task.id)} disabled={acknowledge.isPending} data-testid={`ack-btn-${task.id}`}>
-                            Acknowledge
-                          </Button>
-                        )}
-                        {(task.status === "pending" || task.status === "acknowledged") && !task.assignedDriverId && (
-                          <Button size="sm" onClick={() => setAssigningTask(task.id)} data-testid={`assign-btn-${task.id}`}>
-                            Assign Driver
-                          </Button>
-                        )}
-                        {task.assignedDriverId && (
-                          <Badge variant="secondary" className="text-xs">Driver assigned</Badge>
-                        )}
-                      </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           )}
         </div>

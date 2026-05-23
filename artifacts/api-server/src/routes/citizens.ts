@@ -14,6 +14,7 @@ import {
 } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { guardRole } from "../middlewares/requireRole";
+import { createNotification } from "../lib/events";
 
 const router = Router();
 
@@ -180,6 +181,18 @@ router.post("/me/orders", async (req: Request, res: Response) => {
     status: "pending",
   }).returning();
   const [provider] = await db.select().from(providersTable).where(eq(providersTable.id, providerId));
+
+  // Notify the provider about the new order
+  if (provider) {
+    await createNotification({
+      userId: provider.userId,
+      type: "order_placed",
+      message: `A new delivery order has been placed for ${quantityLiters ? `${quantityLiters} L` : "an unspecified quantity"} of water.`,
+      entityId: order.id,
+      entityType: "delivery_order",
+    });
+  }
+
   res.status(201).json({ ...order, quantityLiters: order.quantityLiters ? Number(order.quantityLiters) : null, totalAmount: order.totalAmount ? Number(order.totalAmount) : null, providerName: provider?.companyName ?? null });
 });
 

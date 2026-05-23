@@ -11,6 +11,7 @@ import {
 } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
 import { guardRole } from "../middlewares/requireRole";
+import { createNotification } from "../lib/events";
 
 const router = Router();
 
@@ -170,6 +171,21 @@ router.post("/me/tasks/:taskId/proof", async (req: Request, res: Response) => {
     signatureUrl: signatureUrl ?? null,
     notes: notes ?? null,
   }).returning();
+
+  // Notify the provider that a proof was submitted
+  if (ownedTask.providerId) {
+    const [providerRow] = await db.select({ userId: providersTable.userId, companyName: providersTable.companyName })
+      .from(providersTable).where(eq(providersTable.id, ownedTask.providerId));
+    if (providerRow) {
+      await createNotification({
+        userId: providerRow.userId,
+        type: "proof_submitted",
+        message: `A driver has submitted delivery proof for task ${ownedTask.id.slice(0, 8)}.`,
+        entityId: proof.id,
+        entityType: "delivery_proof",
+      });
+    }
+  }
 
   res.status(201).json({
     id: proof.id,
