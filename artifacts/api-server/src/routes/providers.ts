@@ -119,7 +119,7 @@ router.get("/me/dashboard/humanitarian", async (req: Request, res: Response) => 
     driverStats: {
       total: drivers.length,
       active: drivers.filter(d => d.status === "active").length,
-      idle: drivers.filter(d => d.status === "active").length,
+      idle: drivers.filter(d => d.status !== "active").length,
     },
     zoneStats: { covered: zonesCovered, highPriority: highPriorityZones },
   });
@@ -207,6 +207,13 @@ router.post("/me/ngo-tasks/:taskId/assign-driver", async (req: Request, res: Res
   const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const { driverId } = req.body;
+
+  // Verify driverId belongs to this provider's roster
+  const [ownedDriver] = await db.select({ id: driversTable.id, userId: driversTable.userId })
+    .from(driversTable)
+    .where(and(eq(driversTable.id, driverId), eq(driversTable.providerId, provider.id)));
+  if (!ownedDriver) { res.status(403).json({ error: "Driver does not belong to this provider" }); return; }
+
   const [task] = await db.update(providerNgoTasksTable).set({ assignedDriverId: driverId, status: "in_progress" })
     .where(and(eq(providerNgoTasksTable.id, (req.params.taskId as string)), eq(providerNgoTasksTable.providerId, provider.id)))
     .returning();
@@ -302,6 +309,12 @@ router.post("/me/orders/:orderId/dispatch", async (req: Request, res: Response) 
   const [order] = await db.select().from(deliveryOrdersTable).where(eq(deliveryOrdersTable.id, (req.params.orderId as string)));
   if (!order) { res.status(404).json({ error: "Order not found" }); return; }
   if (order.providerId !== provider.id) { res.status(403).json({ error: "Forbidden" }); return; }
+
+  // Verify driverId belongs to this provider's roster
+  const [ownedDispatchDriver] = await db.select({ id: driversTable.id, userId: driversTable.userId })
+    .from(driversTable)
+    .where(and(eq(driversTable.id, driverId), eq(driversTable.providerId, provider.id)));
+  if (!ownedDispatchDriver) { res.status(403).json({ error: "Driver does not belong to this provider" }); return; }
 
   const [driverTask] = await db.insert(driverTasksTable).values({
     driverId,
@@ -448,20 +461,24 @@ router.get("/me/map", async (req: Request, res: Response) => {
     }
   }
 
+  // Only include drivers that have a known GPS position (lat/lng are required non-nullable in the schema)
+  const driversWithGps = drivers.flatMap(({ driver, user }) => {
+    const gps = gpsMap.get(driver.id);
+    if (!gps) return [];
+    const name = user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : `Driver ${driver.id.slice(0, 8)}`;
+    return [{
+      driverId: driver.id,
+      driverName: name,
+      lat: Number(gps.lat),
+      lng: Number(gps.lng),
+      taskId: gps.taskId ?? null,
+      taskStatus: null,
+      updatedAt: gps.recordedAt.toISOString(),
+    }];
+  });
+
   res.json({
-    drivers: drivers.map(({ driver, user }) => {
-      const gps = gpsMap.get(driver.id);
-      const name = user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : `Driver ${driver.id.slice(0, 8)}`;
-      return {
-        driverId: driver.id,
-        driverName: name,
-        lat: gps ? Number(gps.lat) : null,
-        lng: gps ? Number(gps.lng) : null,
-        taskId: gps?.taskId ?? null,
-        taskStatus: null,
-        updatedAt: gps ? gps.recordedAt.toISOString() : null,
-      };
-    }),
+    drivers: driversWithGps,
     zones: zones.map(z => ({
       zoneId: z.id,
       zoneName: z.name,
