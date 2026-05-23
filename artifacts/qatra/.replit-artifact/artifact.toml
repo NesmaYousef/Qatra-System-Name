@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Qatra"
+version = "1.0.0"
+id = "artifacts/qatra"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24009
+
+[services.development]
+run = "pnpm --filter @workspace/qatra run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/qatra", "run", "build" ]
+publicDir = "artifacts/qatra/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24009"
+BASE_PATH = "/"
