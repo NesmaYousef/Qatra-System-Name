@@ -59,21 +59,37 @@ function FullScreenLoading() {
 
 function RoleRouter() {
   const { data: roleProfile, isLoading } = useGetMyRole();
-  const [, setLocation] = useLocation();
+  const [location, setLocation] = useLocation();
 
   useEffect(() => {
     if (isLoading) return;
     if (!roleProfile) {
-      setLocation("/");
+      if (location !== "/") setLocation("/");
       return;
     }
 
     if (roleProfile.status === "pending") {
       setLocation("/pending");
-    } else if (roleProfile.status === "rejected") {
-      setLocation("/rejected");
+      return;
     }
-  }, [roleProfile, isLoading, setLocation]);
+    if (roleProfile.status === "rejected") {
+      setLocation("/rejected");
+      return;
+    }
+
+    // Redirect approved roles from the root onboarding screen to their dashboard
+    if (roleProfile.status === "approved" && location === "/") {
+      const dashboardRoot: Record<string, string> = {
+        admin: "/admin",
+        ngo: "/ngo",
+        provider: "/provider",
+        driver: "/driver",
+        citizen: "/citizen",
+      };
+      const dest = roleProfile.role ? dashboardRoot[roleProfile.role] : null;
+      if (dest) setLocation(dest);
+    }
+  }, [roleProfile, isLoading, setLocation, location]);
 
   if (isLoading) return <FullScreenLoading />;
 

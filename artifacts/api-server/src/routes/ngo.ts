@@ -11,6 +11,7 @@ import {
   signalsTable,
 } from "@workspace/db";
 import { eq, and, desc, sql, count } from "drizzle-orm";
+import { guardRole } from "../middlewares/requireRole";
 
 const router = Router();
 
@@ -49,7 +50,7 @@ router.post("/apply", async (req: Request, res: Response) => {
 
 // GET /ngos/me
 router.get("/me", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   res.json(ngo);
@@ -57,7 +58,7 @@ router.get("/me", async (req: Request, res: Response) => {
 
 // GET /ngos/me/dashboard
 router.get("/me/dashboard", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
 
@@ -94,7 +95,7 @@ router.get("/me/dashboard", async (req: Request, res: Response) => {
 
 // GET /ngos/me/zones
 router.get("/me/zones", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const zones = await db.select().from(zonesTable).where(eq(zonesTable.ngoId, ngo.id));
@@ -103,7 +104,7 @@ router.get("/me/zones", async (req: Request, res: Response) => {
 
 // POST /ngos/me/zones
 router.post("/me/zones", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const { name, description, boundary, populationEstimate } = req.body;
@@ -120,7 +121,7 @@ router.post("/me/zones", async (req: Request, res: Response) => {
 
 // GET /ngos/me/zones/:id
 router.get("/me/zones/:id", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const [zone] = await db.select().from(zonesTable).where(and(eq(zonesTable.id, req.params.id), eq(zonesTable.ngoId, ngo.id)));
@@ -130,7 +131,7 @@ router.get("/me/zones/:id", async (req: Request, res: Response) => {
 
 // PATCH /ngos/me/zones/:id
 router.patch("/me/zones/:id", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const patch: Record<string, unknown> = {};
@@ -144,7 +145,7 @@ router.patch("/me/zones/:id", async (req: Request, res: Response) => {
 
 // DELETE /ngos/me/zones/:id
 router.delete("/me/zones/:id", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   await db.delete(zonesTable).where(and(eq(zonesTable.id, req.params.id), eq(zonesTable.ngoId, ngo.id)));
@@ -153,7 +154,7 @@ router.delete("/me/zones/:id", async (req: Request, res: Response) => {
 
 // GET /ngos/me/distribution-tasks
 router.get("/me/distribution-tasks", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
 
@@ -183,7 +184,7 @@ router.get("/me/distribution-tasks", async (req: Request, res: Response) => {
 
 // POST /ngos/me/distribution-tasks
 router.post("/me/distribution-tasks", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const { zoneId, quantityLiters, scheduledAt, assignedProviderIds, notes } = req.body;
@@ -209,7 +210,7 @@ router.post("/me/distribution-tasks", async (req: Request, res: Response) => {
 
 // GET /ngos/me/distribution-tasks/:id
 router.get("/me/distribution-tasks/:id", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const [row] = await db.select({ task: distributionTasksTable, zoneName: zonesTable.name })
@@ -229,7 +230,7 @@ router.get("/me/distribution-tasks/:id", async (req: Request, res: Response) => 
 
 // PATCH /ngos/me/distribution-tasks/:id
 router.patch("/me/distribution-tasks/:id", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const ngo = await getNgoForUser(req.user.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const patch: Record<string, unknown> = {};
@@ -245,7 +246,7 @@ router.patch("/me/distribution-tasks/:id", async (req: Request, res: Response) =
 
 // GET /ngos/me/providers
 router.get("/me/providers", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const providers = await db.select().from(providersTable).where(eq(providersTable.status, "approved"));
   res.json(providers.map(p => ({
     id: p.id,
@@ -259,7 +260,7 @@ router.get("/me/providers", async (req: Request, res: Response) => {
 
 // GET /ngos/me/providers/:providerId/performance
 router.get("/me/providers/:providerId/performance", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "ngo")) return;
   const [provider] = await db.select().from(providersTable).where(eq(providersTable.id, req.params.providerId));
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   res.json({

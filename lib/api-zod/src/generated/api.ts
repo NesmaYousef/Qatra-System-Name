@@ -1472,3 +1472,76 @@ export const MarkAllNotificationsReadResponse = zod.object({
 })
 
 
+/**
+ * @summary List my payments
+ */
+export const GetMyPaymentsResponseItem = zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "amount": zod.string(),
+  "currency": zod.string(),
+  "status": zod.enum(['pending', 'completed', 'failed', 'refunded']),
+  "relatedType": zod.union([zod.literal('delivery_order'),zod.literal('subscription'),zod.literal(null)]).nullish(),
+  "relatedId": zod.string().nullish(),
+  "mockPaymentToken": zod.string().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const GetMyPaymentsResponse = zod.array(GetMyPaymentsResponseItem)
+
+
+/**
+ * @summary Initiate a mock payment (citizen only)
+ */
+export const initiatePaymentBodyCurrencyDefault = `USD`;
+
+export const InitiatePaymentBody = zod.object({
+  "amount": zod.number(),
+  "currency": zod.string().default(initiatePaymentBodyCurrencyDefault),
+  "relatedType": zod.enum(['delivery_order', 'subscription']).optional(),
+  "relatedId": zod.string().optional()
+})
+
+
+/**
+ * @summary Get a single payment by ID
+ */
+export const GetPaymentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const GetPaymentResponse = zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "amount": zod.string(),
+  "currency": zod.string(),
+  "status": zod.enum(['pending', 'completed', 'failed', 'refunded']),
+  "relatedType": zod.union([zod.literal('delivery_order'),zod.literal('subscription'),zod.literal(null)]).nullish(),
+  "relatedId": zod.string().nullish(),
+  "mockPaymentToken": zod.string().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Confirm (complete) a pending mock payment
+ */
+export const ConfirmPaymentParams = zod.object({
+  "id": zod.coerce.string()
+})
+
+export const ConfirmPaymentResponse = zod.object({
+  "id": zod.string(),
+  "userId": zod.string(),
+  "amount": zod.string(),
+  "currency": zod.string(),
+  "status": zod.enum(['pending', 'completed', 'failed', 'refunded']),
+  "relatedType": zod.union([zod.literal('delivery_order'),zod.literal('subscription'),zod.literal(null)]).nullish(),
+  "relatedId": zod.string().nullish(),
+  "mockPaymentToken": zod.string().nullish(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+

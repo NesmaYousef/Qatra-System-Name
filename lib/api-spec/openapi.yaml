@@ -1541,6 +1541,86 @@ paths:
               schema:
                 $ref: '#/components/schemas/BatchUpdateResult'
 
+  # ── Payments ────────────────────────────────────────────────────────────────
+
+  /payments/me:
+    get:
+      tags: [Payments]
+      operationId: getMyPayments
+      summary: List my payments
+      responses:
+        '200':
+          description: List of payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Payment'
+
+  /payments/initiate:
+    post:
+      tags: [Payments]
+      operationId: initiatePayment
+      summary: Initiate a mock payment (citizen only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentInput'
+      responses:
+        '201':
+          description: Payment created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+
+  /payments/{id}:
+    get:
+      tags: [Payments]
+      operationId: getPayment
+      summary: Get a single payment by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payment detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '404':
+          description: Not found
+
+  /payments/{id}/confirm:
+    post:
+      tags: [Payments]
+      operationId: confirmPayment
+      summary: Confirm (complete) a pending mock payment
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payment confirmed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payment'
+        '400':
+          description: Payment not in pending state
+        '404':
+          description: Not found
+
 components:
   parameters:
     AuthorizationSessionHeader:
@@ -2787,3 +2867,48 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    # ── Payments ────────────────────────────────────────────────────────────
+    Payment:
+      type: object
+      required: [id, userId, amount, currency, status, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        userId:
+          type: string
+        amount:
+          type: string
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [pending, completed, failed, refunded]
+        relatedType:
+          type: ["string", "null"]
+          enum: [delivery_order, subscription, null]
+        relatedId:
+          type: ["string", "null"]
+        mockPaymentToken:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    PaymentInput:
+      type: object
+      required: [amount]
+      properties:
+        amount:
+          type: number
+        currency:
+          type: string
+          default: USD
+        relatedType:
+          type: string
+          enum: [delivery_order, subscription]
+        relatedId:
+          type: string

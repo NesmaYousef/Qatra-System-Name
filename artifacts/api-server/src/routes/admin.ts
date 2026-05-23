@@ -13,20 +13,13 @@ import {
   usersTable,
 } from "@workspace/db";
 import { eq, sql, desc, and, gte, isNotNull } from "drizzle-orm";
+import { guardRole } from "../middlewares/requireRole";
 
 const router = Router();
 
-function requireAdmin(req: Request, res: Response): boolean {
-  if (!req.isAuthenticated()) {
-    res.status(401).json({ error: "Not authenticated" });
-    return false;
-  }
-  return true;
-}
-
 // GET /admin/dashboard
 router.get("/dashboard", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
 
   const [[pendingNgo], [pendingProvider], [activeTasks], [driversOnRoute], [zonesHigh], config] =
     await Promise.all([
@@ -50,7 +43,7 @@ router.get("/dashboard", async (req: Request, res: Response) => {
 
 // GET /admin/applications/ngos
 router.get("/applications/ngos", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const status = req.query.status as string | undefined;
   let query = db.select().from(ngosTable).orderBy(desc(ngosTable.createdAt));
   if (status) {
@@ -64,7 +57,7 @@ router.get("/applications/ngos", async (req: Request, res: Response) => {
 
 // PATCH /admin/applications/ngos/:id/approve
 router.patch("/applications/ngos/:id/approve", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const { id } = req.params;
   const [ngo] = await db.update(ngosTable).set({ status: "approved" }).where(eq(ngosTable.id, id)).returning();
   if (!ngo) { res.status(404).json({ error: "Not found" }); return; }
@@ -76,7 +69,7 @@ router.patch("/applications/ngos/:id/approve", async (req: Request, res: Respons
 
 // PATCH /admin/applications/ngos/:id/reject
 router.patch("/applications/ngos/:id/reject", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const { id } = req.params;
   const { reason } = req.body;
   const [ngo] = await db.update(ngosTable).set({ status: "rejected", rejectionReason: reason }).where(eq(ngosTable.id, id)).returning();
@@ -86,7 +79,7 @@ router.patch("/applications/ngos/:id/reject", async (req: Request, res: Response
 
 // GET /admin/applications/providers
 router.get("/applications/providers", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const status = req.query.status as string | undefined;
   if (status) {
     const rows = await db.select().from(providersTable).where(eq(providersTable.status, status as "pending" | "approved" | "rejected")).orderBy(desc(providersTable.createdAt));
@@ -99,7 +92,7 @@ router.get("/applications/providers", async (req: Request, res: Response) => {
 
 // PATCH /admin/applications/providers/:id/approve
 router.patch("/applications/providers/:id/approve", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const { id } = req.params;
   const [provider] = await db.update(providersTable).set({ status: "approved" }).where(eq(providersTable.id, id)).returning();
   if (!provider) { res.status(404).json({ error: "Not found" }); return; }
@@ -109,7 +102,7 @@ router.patch("/applications/providers/:id/approve", async (req: Request, res: Re
 
 // PATCH /admin/applications/providers/:id/reject
 router.patch("/applications/providers/:id/reject", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const { id } = req.params;
   const { reason } = req.body;
   const [provider] = await db.update(providersTable).set({ status: "rejected", rejectionReason: reason }).where(eq(providersTable.id, id)).returning();
@@ -119,7 +112,7 @@ router.patch("/applications/providers/:id/reject", async (req: Request, res: Res
 
 // GET /admin/system-config
 router.get("/system-config", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   let [config] = await db.select().from(systemConfigTable).where(eq(systemConfigTable.id, "default"));
   if (!config) {
     [config] = await db.insert(systemConfigTable).values({ id: "default" }).returning();
@@ -136,7 +129,7 @@ router.get("/system-config", async (req: Request, res: Response) => {
 
 // PATCH /admin/system-config
 router.patch("/system-config", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const patch: Record<string, unknown> = {};
   const fields = ["signalDensityWeight", "daysSinceDeliveryWeight", "populationWeight", "signalThreshold", "platformFeePercent", "autoEscalationDays"];
   for (const f of fields) {
@@ -155,7 +148,7 @@ router.patch("/system-config", async (req: Request, res: Response) => {
 
 // GET /admin/audit-log
 router.get("/audit-log", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const limit = parseInt(String(req.query.limit ?? "50"));
   const offset = parseInt(String(req.query.offset ?? "0"));
   const [items, [{ count }]] = await Promise.all([
@@ -167,7 +160,7 @@ router.get("/audit-log", async (req: Request, res: Response) => {
 
 // GET /admin/users
 router.get("/users", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const limit = parseInt(String(req.query.limit ?? "50"));
   const offset = parseInt(String(req.query.offset ?? "0"));
   const roleFilter = req.query.role as string | undefined;
@@ -203,7 +196,7 @@ router.get("/users", async (req: Request, res: Response) => {
 
 // PATCH /admin/users/:userId/role
 router.patch("/users/:userId/role", async (req: Request, res: Response) => {
-  if (!requireAdmin(req, res)) return;
+  if (!await guardRole(req, res, "admin")) return;
   const { userId } = req.params;
   const { role } = req.body;
   const [existing] = await db.select().from(userRolesTable).where(eq(userRolesTable.userId, userId));

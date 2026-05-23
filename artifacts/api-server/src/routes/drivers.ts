@@ -10,6 +10,7 @@ import {
   userRolesTable,
 } from "@workspace/db";
 import { eq, and, desc } from "drizzle-orm";
+import { guardRole } from "../middlewares/requireRole";
 
 const router = Router();
 
@@ -36,7 +37,7 @@ router.post("/apply", async (req: Request, res: Response) => {
 
 // GET /drivers/me
 router.get("/me", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "driver")) return;
   const driver = await getDriverForUser(req.user.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   let providerName: string | null = null;
@@ -49,7 +50,7 @@ router.get("/me", async (req: Request, res: Response) => {
 
 // GET /drivers/me/dashboard
 router.get("/me/dashboard", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "driver")) return;
   const driver = await getDriverForUser(req.user.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const tasks = await db.select().from(driverTasksTable).where(eq(driverTasksTable.driverId, driver.id));
@@ -83,7 +84,7 @@ router.get("/me/dashboard", async (req: Request, res: Response) => {
 
 // GET /drivers/me/tasks
 router.get("/me/tasks", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "driver")) return;
   const driver = await getDriverForUser(req.user.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   let tasks = await db.select({
@@ -115,7 +116,7 @@ router.get("/me/tasks", async (req: Request, res: Response) => {
 
 // POST /drivers/me/tasks/:taskId/accept
 router.post("/me/tasks/:taskId/accept", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "driver")) return;
   const driver = await getDriverForUser(req.user.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const [task] = await db.update(driverTasksTable).set({ status: "pending" })
@@ -126,7 +127,7 @@ router.post("/me/tasks/:taskId/accept", async (req: Request, res: Response) => {
 
 // POST /drivers/me/tasks/:taskId/reject
 router.post("/me/tasks/:taskId/reject", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "driver")) return;
   const driver = await getDriverForUser(req.user.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const [task] = await db.update(driverTasksTable).set({ status: "rejected" })
@@ -137,7 +138,7 @@ router.post("/me/tasks/:taskId/reject", async (req: Request, res: Response) => {
 
 // PATCH /drivers/me/tasks/:taskId/start
 router.patch("/me/tasks/:taskId/start", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "driver")) return;
   const driver = await getDriverForUser(req.user.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const [task] = await db.update(driverTasksTable).set({ status: "in_progress", startedAt: new Date() })
@@ -148,7 +149,7 @@ router.patch("/me/tasks/:taskId/start", async (req: Request, res: Response) => {
 
 // POST /drivers/me/tasks/:taskId/proof
 router.post("/me/tasks/:taskId/proof", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "driver")) return;
   const driver = await getDriverForUser(req.user.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const { photoUrl, signatureUrl, notes } = req.body;
@@ -175,7 +176,7 @@ router.post("/me/tasks/:taskId/proof", async (req: Request, res: Response) => {
 
 // POST /drivers/me/gps
 router.post("/me/gps", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "driver")) return;
   const driver = await getDriverForUser(req.user.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const { lat, lng, accuracy, taskId, recordedAt } = req.body;

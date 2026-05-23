@@ -15,6 +15,7 @@ import {
   driverInvitationsTable,
 } from "@workspace/db";
 import { eq, and, desc, sql } from "drizzle-orm";
+import { guardRole } from "../middlewares/requireRole";
 
 const router = Router();
 
@@ -42,7 +43,7 @@ router.post("/apply", async (req: Request, res: Response) => {
 
 // GET /providers/me
 router.get("/me", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   res.json(provider);
@@ -50,7 +51,7 @@ router.get("/me", async (req: Request, res: Response) => {
 
 // PATCH /providers/me
 router.patch("/me", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const patch: Record<string, unknown> = {};
@@ -63,7 +64,7 @@ router.patch("/me", async (req: Request, res: Response) => {
 
 // GET /providers/me/dashboard/humanitarian
 router.get("/me/dashboard/humanitarian", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
 
@@ -90,7 +91,7 @@ router.get("/me/dashboard/humanitarian", async (req: Request, res: Response) => 
 
 // GET /providers/me/dashboard/commercial
 router.get("/me/dashboard/commercial", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
 
@@ -112,7 +113,7 @@ router.get("/me/dashboard/commercial", async (req: Request, res: Response) => {
 
 // GET /providers/me/ngo-tasks
 router.get("/me/ngo-tasks", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   let tasks = await db.select({
@@ -143,7 +144,7 @@ router.get("/me/ngo-tasks", async (req: Request, res: Response) => {
 
 // PATCH /providers/me/ngo-tasks/:taskId/acknowledge
 router.patch("/me/ngo-tasks/:taskId/acknowledge", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const [task] = await db.update(providerNgoTasksTable).set({ status: "acknowledged" })
@@ -155,7 +156,7 @@ router.patch("/me/ngo-tasks/:taskId/acknowledge", async (req: Request, res: Resp
 
 // POST /providers/me/ngo-tasks/:taskId/assign-driver
 router.post("/me/ngo-tasks/:taskId/assign-driver", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const { driverId } = req.body;
@@ -177,7 +178,7 @@ router.post("/me/ngo-tasks/:taskId/assign-driver", async (req: Request, res: Res
 
 // POST /providers/me/ngo-tasks/:taskId/invite-driver
 router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const { driverIdentifier } = req.body;
@@ -198,7 +199,7 @@ router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Res
 
 // GET /providers/me/orders
 router.get("/me/orders", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   let orders = await db.select().from(deliveryOrdersTable).where(eq(deliveryOrdersTable.providerId, provider.id)).orderBy(desc(deliveryOrdersTable.createdAt));
@@ -213,7 +214,7 @@ router.get("/me/orders", async (req: Request, res: Response) => {
 
 // POST /providers/me/orders/:orderId/dispatch
 router.post("/me/orders/:orderId/dispatch", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const { driverId } = req.body;
@@ -237,7 +238,7 @@ router.post("/me/orders/:orderId/dispatch", async (req: Request, res: Response) 
 
 // GET /providers/me/subscriptions
 router.get("/me/subscriptions", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const subs = await db.select().from(subscriptionsTable).where(eq(subscriptionsTable.providerId, provider.id));
@@ -250,7 +251,7 @@ router.get("/me/subscriptions", async (req: Request, res: Response) => {
 
 // GET /providers/me/drivers
 router.get("/me/drivers", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   let drivers = await db.select().from(driversTable).where(eq(driversTable.providerId, provider.id));
@@ -270,7 +271,7 @@ router.get("/me/drivers", async (req: Request, res: Response) => {
 
 // POST /providers/me/drivers/:driverId/approve
 router.post("/me/drivers/:driverId/approve", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const [driver] = await db.update(driversTable).set({ status: "active" })
@@ -282,7 +283,7 @@ router.post("/me/drivers/:driverId/approve", async (req: Request, res: Response)
 
 // POST /providers/me/drivers/:driverId/reject
 router.post("/me/drivers/:driverId/reject", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const [driver] = await db.update(driversTable).set({ status: "rejected" })
@@ -293,7 +294,7 @@ router.post("/me/drivers/:driverId/reject", async (req: Request, res: Response) 
 
 // GET /providers/me/map
 router.get("/me/map", async (req: Request, res: Response) => {
-  if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
+  if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
 

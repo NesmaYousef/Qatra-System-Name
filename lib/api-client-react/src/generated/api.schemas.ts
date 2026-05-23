@@ -1049,6 +1049,58 @@ export interface Notification {
   createdAt: string;
 }
 
+export type PaymentStatus = typeof PaymentStatus[keyof typeof PaymentStatus];
+
+
+export const PaymentStatus = {
+  pending: 'pending',
+  completed: 'completed',
+  failed: 'failed',
+  refunded: 'refunded',
+} as const;
+
+/**
+ * @nullable
+ */
+export type PaymentRelatedType = typeof PaymentRelatedType[keyof typeof PaymentRelatedType] | null;
+
+
+export const PaymentRelatedType = {
+  delivery_order: 'delivery_order',
+  subscription: 'subscription',
+} as const;
+
+export interface Payment {
+  id: string;
+  userId: string;
+  amount: string;
+  currency: string;
+  status: PaymentStatus;
+  /** @nullable */
+  relatedType?: PaymentRelatedType;
+  /** @nullable */
+  relatedId?: string | null;
+  /** @nullable */
+  mockPaymentToken?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type PaymentInputRelatedType = typeof PaymentInputRelatedType[keyof typeof PaymentInputRelatedType];
+
+
+export const PaymentInputRelatedType = {
+  delivery_order: 'delivery_order',
+  subscription: 'subscription',
+} as const;
+
+export interface PaymentInput {
+  amount: number;
+  currency?: string;
+  relatedType?: PaymentInputRelatedType;
+  relatedId?: string;
+}
+
 /**
  * Opaque session token — `Bearer <sid>`.
  */

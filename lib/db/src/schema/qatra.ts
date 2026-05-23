@@ -627,6 +627,50 @@ export const systemConfigTable = pgTable("system_config", {
     .$onUpdate(() => new Date()),
 });
 
+// ── Payments ──────────────────────────────────────────────────────────────────
+
+export const paymentStatusEnum = pgEnum("payment_status", [
+  "pending",
+  "completed",
+  "failed",
+  "refunded",
+]);
+
+export const paymentRelatedTypeEnum = pgEnum("payment_related_type", [
+  "delivery_order",
+  "subscription",
+]);
+
+export const paymentsTable = pgTable(
+  "payments",
+  {
+    id: varchar("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: varchar("user_id")
+      .notNull()
+      .references(() => usersTable.id, { onDelete: "cascade" }),
+    amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+    currency: varchar("currency", { length: 10 }).notNull().default("USD"),
+    status: paymentStatusEnum("status").notNull().default("pending"),
+    relatedType: paymentRelatedTypeEnum("related_type"),
+    relatedId: varchar("related_id"),
+    mockPaymentToken: varchar("mock_payment_token"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (table) => [
+    index("idx_payments_user_id").on(table.userId),
+    index("idx_payments_status").on(table.status),
+    index("idx_payments_related").on(table.relatedType, table.relatedId),
+  ],
+);
+
 // ── Audit Log ─────────────────────────────────────────────────────────────────
 
 export const auditLogTable = pgTable(
@@ -707,6 +751,11 @@ export const insertAuditLogSchema = createInsertSchema(auditLogTable).omit({
   id: true,
   createdAt: true,
 });
+export const insertPaymentSchema = createInsertSchema(paymentsTable).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -738,3 +787,5 @@ export type Notification = typeof notificationsTable.$inferSelect;
 export type SystemConfig = typeof systemConfigTable.$inferSelect;
 export type AuditLogEntry = typeof auditLogTable.$inferSelect;
 export type UserRole = typeof userRolesTable.$inferSelect;
+export type Payment = typeof paymentsTable.$inferSelect;
+export type InsertPayment = z.infer<typeof insertPaymentSchema>;
