@@ -135,6 +135,8 @@ router.patch("/system-config", async (req: Request, res: Response) => {
   for (const f of fields) {
     if (req.body[f] !== undefined) patch[f] = req.body[f];
   }
+  // Ensure the default row exists before updating (upsert semantics)
+  await db.insert(systemConfigTable).values({ id: "default" }).onConflictDoNothing();
   const [config] = await db.update(systemConfigTable).set(patch).where(eq(systemConfigTable.id, "default")).returning();
   res.json({
     signalDensityWeight: Number(config.signalDensityWeight),

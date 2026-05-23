@@ -181,6 +181,12 @@ router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Res
   if (!await guardRole(req, res, "provider")) return;
   const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
+
+  // Verify this provider owns the NGO task
+  const [ownedTask] = await db.select().from(providerNgoTasksTable)
+    .where(and(eq(providerNgoTasksTable.id, (req.params.taskId as string)), eq(providerNgoTasksTable.providerId, provider.id)));
+  if (!ownedTask) { res.status(403).json({ error: "Forbidden" }); return; }
+
   const { driverIdentifier } = req.body;
   const [invitation] = await db.insert(driverInvitationsTable).values({
     taskId: (req.params.taskId as string),
@@ -222,6 +228,7 @@ router.post("/me/orders/:orderId/dispatch", async (req: Request, res: Response) 
   // Create driver task for this order
   const [order] = await db.select().from(deliveryOrdersTable).where(eq(deliveryOrdersTable.id, (req.params.orderId as string)));
   if (!order) { res.status(404).json({ error: "Order not found" }); return; }
+  if (order.providerId !== provider.id) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const [driverTask] = await db.insert(driverTasksTable).values({
     driverId,

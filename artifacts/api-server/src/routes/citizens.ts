@@ -242,6 +242,14 @@ router.get("/me/deliveries/:id", async (req: Request, res: Response) => {
 // GET /citizens/me/driver-location/:taskId
 router.get("/me/driver-location/:taskId", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
+  const citizen = await getCitizenForUser(req.user!.id);
+  if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
+
+  // Verify the task is linked to an order belonging to this citizen
+  const [citizenOrder] = await db.select().from(deliveryOrdersTable)
+    .where(and(eq(deliveryOrdersTable.citizenId, citizen.id), eq(deliveryOrdersTable.taskId, (req.params.taskId as string))));
+  if (!citizenOrder) { res.status(403).json({ error: "Forbidden" }); return; }
+
   const [task] = await db.select().from(driverTasksTable).where(eq(driverTasksTable.id, (req.params.taskId as string)));
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
   const [gps] = await db.select().from(gpsPositionsTable)

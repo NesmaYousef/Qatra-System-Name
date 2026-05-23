@@ -154,8 +154,13 @@ router.post("/me/tasks/:taskId/proof", async (req: Request, res: Response) => {
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const { photoUrl, signatureUrl, notes } = req.body;
 
-  await db.update(driverTasksTable).set({ status: "delivered", deliveredAt: new Date() })
+  // Verify this task belongs to the driver before marking delivered and inserting proof
+  const [ownedTask] = await db.select().from(driverTasksTable)
     .where(and(eq(driverTasksTable.id, (req.params.taskId as string)), eq(driverTasksTable.driverId, driver.id)));
+  if (!ownedTask) { res.status(403).json({ error: "Forbidden" }); return; }
+
+  await db.update(driverTasksTable).set({ status: "delivered", deliveredAt: new Date() })
+    .where(eq(driverTasksTable.id, ownedTask.id));
 
   const [proof] = await db.insert(deliveryProofsTable).values({
     taskId: (req.params.taskId as string),
