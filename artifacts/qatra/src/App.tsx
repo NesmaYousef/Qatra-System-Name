@@ -49,6 +49,7 @@ import CitizenDeliveries from "@/pages/citizen/CitizenDeliveries";
 import CitizenDeliveryDetail from "@/pages/citizen/CitizenDeliveryDetail";
 
 import Notifications from "@/pages/Notifications";
+import { DemoSwitcher } from "@/components/DemoSwitcher";
 
 const queryClient = new QueryClient();
 
@@ -94,6 +95,8 @@ function RoleRouter() {
   if (isLoading) return <FullScreenLoading />;
 
   return (
+    <>
+    <DemoSwitcher currentRole={roleProfile?.role ?? null} />
     <Switch>
       {/* ONBOARDING ROUTES */}
       <Route path="/" component={RoleSelect} />
@@ -148,6 +151,7 @@ function RoleRouter() {
       
       <Route component={NotFound} />
     </Switch>
+    </>
   );
 }
 

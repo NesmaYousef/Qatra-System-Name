@@ -10,6 +10,7 @@ import citizensRouter from "./citizens";
 import zonesRouter from "./zones";
 import notificationsRouter from "./notifications";
 import paymentsRouter from "./payments";
+import demoRouter from "./demo";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use("/citizens", citizensRouter);
 router.use("/zones", zonesRouter);
 router.use("/notifications", notificationsRouter);
 router.use("/payments", paymentsRouter);
+router.use("/demo", demoRouter);
 
 export default router;
