@@ -55,11 +55,6 @@ export default function NgoTaskDetail() {
                     <span>{task.assignedProviderIds?.length ?? 0} providers assigned</span>
                   </div>
                 </div>
-                {task.notes && (
-                  <div className="text-sm bg-muted/50 rounded-md p-3">
-                    <p className="text-muted-foreground">{task.notes}</p>
-                  </div>
-                )}
               </CardContent>
             </Card>
 

@@ -34,7 +34,7 @@ router.post("/apply", async (req: Request, res: Response) => {
   if (!orgName) { res.status(400).json({ error: "orgName required" }); return; }
 
   const [ngo] = await db.insert(ngosTable).values({
-    userId: req.user.id,
+    userId: req.user!.id,
     orgName,
     contactEmail: contactEmail ?? null,
     country: country ?? null,
@@ -43,7 +43,7 @@ router.post("/apply", async (req: Request, res: Response) => {
   }).returning();
 
   // Create pending role
-  await db.insert(userRolesTable).values({ userId: req.user.id, role: "ngo", status: "pending", profileId: ngo.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "ngo", status: "pending", profileId: ngo.id }).onConflictDoNothing();
 
   res.status(201).json(ngo);
 });
@@ -51,7 +51,7 @@ router.post("/apply", async (req: Request, res: Response) => {
 // GET /ngos/me
 router.get("/me", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   res.json(ngo);
 });
@@ -59,7 +59,7 @@ router.get("/me", async (req: Request, res: Response) => {
 // GET /ngos/me/dashboard
 router.get("/me/dashboard", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
 
   const [zones, tasks] = await Promise.all([
@@ -96,7 +96,7 @@ router.get("/me/dashboard", async (req: Request, res: Response) => {
 // GET /ngos/me/zones
 router.get("/me/zones", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const zones = await db.select().from(zonesTable).where(eq(zonesTable.ngoId, ngo.id));
   res.json(zones);
@@ -105,7 +105,7 @@ router.get("/me/zones", async (req: Request, res: Response) => {
 // POST /ngos/me/zones
 router.post("/me/zones", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const { name, description, boundary, populationEstimate } = req.body;
   if (!name) { res.status(400).json({ error: "name required" }); return; }
@@ -122,9 +122,9 @@ router.post("/me/zones", async (req: Request, res: Response) => {
 // GET /ngos/me/zones/:id
 router.get("/me/zones/:id", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
-  const [zone] = await db.select().from(zonesTable).where(and(eq(zonesTable.id, req.params.id), eq(zonesTable.ngoId, ngo.id)));
+  const [zone] = await db.select().from(zonesTable).where(and(eq(zonesTable.id, (req.params.id as string)), eq(zonesTable.ngoId, ngo.id)));
   if (!zone) { res.status(404).json({ error: "Zone not found" }); return; }
   res.json(zone);
 });
@@ -132,13 +132,13 @@ router.get("/me/zones/:id", async (req: Request, res: Response) => {
 // PATCH /ngos/me/zones/:id
 router.patch("/me/zones/:id", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const patch: Record<string, unknown> = {};
   for (const f of ["name", "description", "boundary", "populationEstimate", "status"]) {
     if (req.body[f] !== undefined) patch[f] = req.body[f];
   }
-  const [zone] = await db.update(zonesTable).set(patch).where(and(eq(zonesTable.id, req.params.id), eq(zonesTable.ngoId, ngo.id))).returning();
+  const [zone] = await db.update(zonesTable).set(patch).where(and(eq(zonesTable.id, (req.params.id as string)), eq(zonesTable.ngoId, ngo.id))).returning();
   if (!zone) { res.status(404).json({ error: "Zone not found" }); return; }
   res.json(zone);
 });
@@ -146,16 +146,16 @@ router.patch("/me/zones/:id", async (req: Request, res: Response) => {
 // DELETE /ngos/me/zones/:id
 router.delete("/me/zones/:id", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
-  await db.delete(zonesTable).where(and(eq(zonesTable.id, req.params.id), eq(zonesTable.ngoId, ngo.id)));
+  await db.delete(zonesTable).where(and(eq(zonesTable.id, (req.params.id as string)), eq(zonesTable.ngoId, ngo.id)));
   res.status(204).send();
 });
 
 // GET /ngos/me/distribution-tasks
 router.get("/me/distribution-tasks", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
 
   let tasks = await db.select({
@@ -185,7 +185,7 @@ router.get("/me/distribution-tasks", async (req: Request, res: Response) => {
 // POST /ngos/me/distribution-tasks
 router.post("/me/distribution-tasks", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const { zoneId, quantityLiters, scheduledAt, assignedProviderIds, notes } = req.body;
 
@@ -211,12 +211,12 @@ router.post("/me/distribution-tasks", async (req: Request, res: Response) => {
 // GET /ngos/me/distribution-tasks/:id
 router.get("/me/distribution-tasks/:id", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const [row] = await db.select({ task: distributionTasksTable, zoneName: zonesTable.name })
     .from(distributionTasksTable)
     .leftJoin(zonesTable, eq(distributionTasksTable.zoneId, zonesTable.id))
-    .where(and(eq(distributionTasksTable.id, req.params.id), eq(distributionTasksTable.ngoId, ngo.id)));
+    .where(and(eq(distributionTasksTable.id, (req.params.id as string)), eq(distributionTasksTable.ngoId, ngo.id)));
   if (!row) { res.status(404).json({ error: "Task not found" }); return; }
   res.json({
     ...row.task,
@@ -231,7 +231,7 @@ router.get("/me/distribution-tasks/:id", async (req: Request, res: Response) => 
 // PATCH /ngos/me/distribution-tasks/:id
 router.patch("/me/distribution-tasks/:id", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const ngo = await getNgoForUser(req.user.id);
+  const ngo = await getNgoForUser(req.user!.id);
   if (!ngo) { res.status(404).json({ error: "NGO not found" }); return; }
   const patch: Record<string, unknown> = {};
   if (req.body.quantityLiters !== undefined) patch.quantityLiters = String(req.body.quantityLiters);
@@ -239,7 +239,7 @@ router.patch("/me/distribution-tasks/:id", async (req: Request, res: Response) =
   if (req.body.assignedProviderIds) patch.assignedProviderIds = req.body.assignedProviderIds;
   if (req.body.status) patch.status = req.body.status;
   if (req.body.notes !== undefined) patch.notes = req.body.notes;
-  const [task] = await db.update(distributionTasksTable).set(patch).where(and(eq(distributionTasksTable.id, req.params.id), eq(distributionTasksTable.ngoId, ngo.id))).returning();
+  const [task] = await db.update(distributionTasksTable).set(patch).where(and(eq(distributionTasksTable.id, (req.params.id as string)), eq(distributionTasksTable.ngoId, ngo.id))).returning();
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
   res.json({ ...task, zoneName: null, quantityLiters: Number(task.quantityLiters), deliveredCount: 0, totalCount: task.assignedProviderIds.length });
 });
@@ -261,7 +261,7 @@ router.get("/me/providers", async (req: Request, res: Response) => {
 // GET /ngos/me/providers/:providerId/performance
 router.get("/me/providers/:providerId/performance", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "ngo")) return;
-  const [provider] = await db.select().from(providersTable).where(eq(providersTable.id, req.params.providerId));
+  const [provider] = await db.select().from(providersTable).where(eq(providersTable.id, (req.params.providerId as string)));
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   res.json({
     providerId: provider.id,

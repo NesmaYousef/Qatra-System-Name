@@ -28,7 +28,7 @@ router.get("/priority-heatmap", async (req: Request, res: Response) => {
 // GET /zones/:id/priority
 router.get("/:id/priority", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
-  const [zone] = await db.select().from(zonesTable).where(eq(zonesTable.id, req.params.id));
+  const [zone] = await db.select().from(zonesTable).where(eq(zonesTable.id, (req.params.id as string)));
   if (!zone) { res.status(404).json({ error: "Zone not found" }); return; }
   const days = zone.lastDeliveryAt
     ? Math.floor((Date.now() - new Date(zone.lastDeliveryAt).getTime()) / 86400000)

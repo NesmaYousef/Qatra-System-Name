@@ -42,7 +42,7 @@ export default function NgoZones() {
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {zones.map(zone => (
               <Link key={zone.id} href={`/ngo/zones/${zone.id}`} data-testid="zone-link">
-                <Card className={`border-l-4 ${priorityColor(zone.signalCount)} cursor-pointer hover:shadow-md transition-shadow`}>
+                <Card className={`border-l-4 ${priorityColor(zone.signalCount ?? 0)} cursor-pointer hover:shadow-md transition-shadow`}>
                   <CardHeader className="pb-2">
                     <div className="flex items-center justify-between">
                       <CardTitle className="text-base">{zone.name}</CardTitle>

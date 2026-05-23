@@ -9,7 +9,8 @@
     "declarationMap": true,
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
-    "noEmit": true
+    "emitDeclarationOnly": true,
+    "lib": ["es2022", "dom"]
   },
   "references": [
     { "path": "../../lib/api-client-react" }

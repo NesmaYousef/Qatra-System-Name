@@ -4,7 +4,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 export default function AdminAudit() {
-  const { data, isLoading } = useGetAuditLog({ page: 1, limit: 100 }, { query: { queryKey: getGetAuditLogQueryKey({ page: 1, limit: 100 }) } });
+  const { data, isLoading } = useGetAuditLog({ limit: 100, offset: 0 }, { query: { queryKey: getGetAuditLogQueryKey({ limit: 100, offset: 0 }) } });
 
   return (
     <Shell role="admin">

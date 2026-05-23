@@ -19,7 +19,7 @@ export function requireRole(role: Role) {
     const [roleRow] = await db
       .select({ role: userRolesTable.role, status: userRolesTable.status })
       .from(userRolesTable)
-      .where(eq(userRolesTable.userId, req.user.id));
+      .where(eq(userRolesTable.userId, req.user!.id));
 
     if (!roleRow || roleRow.role !== role || roleRow.status !== "approved") {
       res.status(403).json({ error: "Forbidden: insufficient role" });
@@ -43,7 +43,7 @@ export async function guardRole(req: Request, res: Response, role: Role): Promis
   const [roleRow] = await db
     .select({ role: userRolesTable.role, status: userRolesTable.status })
     .from(userRolesTable)
-    .where(eq(userRolesTable.userId, req.user.id));
+    .where(eq(userRolesTable.userId, req.user!.id));
 
   if (!roleRow || roleRow.role !== role || roleRow.status !== "approved") {
     res.status(403).json({ error: "Forbidden: insufficient role" });

@@ -41,7 +41,7 @@ export default function ApplyProvider() {
         setLocation("/pending");
       },
       onError: (error) => {
-        toast({ title: "Submission Failed", description: error.error || "An error occurred.", variant: "destructive" });
+        toast({ title: "Submission Failed", description: error.message || "An error occurred.", variant: "destructive" });
       }
     });
   };

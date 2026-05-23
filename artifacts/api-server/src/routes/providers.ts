@@ -30,21 +30,21 @@ router.post("/apply", async (req: Request, res: Response) => {
   const { companyName, contactEmail, description, operatingModes } = req.body;
   if (!companyName) { res.status(400).json({ error: "companyName required" }); return; }
   const [provider] = await db.insert(providersTable).values({
-    userId: req.user.id,
+    userId: req.user!.id,
     companyName,
     contactEmail: contactEmail ?? null,
     description: description ?? null,
     operatingModes: operatingModes ?? ["humanitarian"],
     status: "pending",
   }).returning();
-  await db.insert(userRolesTable).values({ userId: req.user.id, role: "provider", status: "pending", profileId: provider.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "provider", status: "pending", profileId: provider.id }).onConflictDoNothing();
   res.status(201).json(provider);
 });
 
 // GET /providers/me
 router.get("/me", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   res.json(provider);
 });
@@ -52,7 +52,7 @@ router.get("/me", async (req: Request, res: Response) => {
 // PATCH /providers/me
 router.patch("/me", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const patch: Record<string, unknown> = {};
   for (const f of ["contactEmail", "description", "operatingModes"]) {
@@ -65,7 +65,7 @@ router.patch("/me", async (req: Request, res: Response) => {
 // GET /providers/me/dashboard/humanitarian
 router.get("/me/dashboard/humanitarian", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
 
   const [tasks, drivers] = await Promise.all([
@@ -92,7 +92,7 @@ router.get("/me/dashboard/humanitarian", async (req: Request, res: Response) => 
 // GET /providers/me/dashboard/commercial
 router.get("/me/dashboard/commercial", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
 
   const [orders, subscriptions] = await Promise.all([
@@ -114,7 +114,7 @@ router.get("/me/dashboard/commercial", async (req: Request, res: Response) => {
 // GET /providers/me/ngo-tasks
 router.get("/me/ngo-tasks", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   let tasks = await db.select({
     task: providerNgoTasksTable,
@@ -145,10 +145,10 @@ router.get("/me/ngo-tasks", async (req: Request, res: Response) => {
 // PATCH /providers/me/ngo-tasks/:taskId/acknowledge
 router.patch("/me/ngo-tasks/:taskId/acknowledge", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const [task] = await db.update(providerNgoTasksTable).set({ status: "acknowledged" })
-    .where(and(eq(providerNgoTasksTable.id, req.params.taskId), eq(providerNgoTasksTable.providerId, provider.id)))
+    .where(and(eq(providerNgoTasksTable.id, (req.params.taskId as string)), eq(providerNgoTasksTable.providerId, provider.id)))
     .returning();
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
   res.json({ id: task.id, distributionTaskId: task.distributionTaskId, providerId: task.providerId, zoneId: null, zoneName: null, quantityLiters: null, scheduledAt: null, status: task.status, assignedDriverId: task.assignedDriverId ?? null, createdAt: task.createdAt.toISOString() });
@@ -157,11 +157,11 @@ router.patch("/me/ngo-tasks/:taskId/acknowledge", async (req: Request, res: Resp
 // POST /providers/me/ngo-tasks/:taskId/assign-driver
 router.post("/me/ngo-tasks/:taskId/assign-driver", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const { driverId } = req.body;
   const [task] = await db.update(providerNgoTasksTable).set({ assignedDriverId: driverId, status: "in_progress" })
-    .where(and(eq(providerNgoTasksTable.id, req.params.taskId), eq(providerNgoTasksTable.providerId, provider.id)))
+    .where(and(eq(providerNgoTasksTable.id, (req.params.taskId as string)), eq(providerNgoTasksTable.providerId, provider.id)))
     .returning();
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
 
@@ -179,11 +179,11 @@ router.post("/me/ngo-tasks/:taskId/assign-driver", async (req: Request, res: Res
 // POST /providers/me/ngo-tasks/:taskId/invite-driver
 router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const { driverIdentifier } = req.body;
   const [invitation] = await db.insert(driverInvitationsTable).values({
-    taskId: req.params.taskId,
+    taskId: (req.params.taskId as string),
     driverIdentifier,
     status: "pending",
   }).returning();
@@ -200,7 +200,7 @@ router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Res
 // GET /providers/me/orders
 router.get("/me/orders", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   let orders = await db.select().from(deliveryOrdersTable).where(eq(deliveryOrdersTable.providerId, provider.id)).orderBy(desc(deliveryOrdersTable.createdAt));
   if (req.query.status) orders = orders.filter(o => o.status === req.query.status);
@@ -215,12 +215,12 @@ router.get("/me/orders", async (req: Request, res: Response) => {
 // POST /providers/me/orders/:orderId/dispatch
 router.post("/me/orders/:orderId/dispatch", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const { driverId } = req.body;
 
   // Create driver task for this order
-  const [order] = await db.select().from(deliveryOrdersTable).where(eq(deliveryOrdersTable.id, req.params.orderId));
+  const [order] = await db.select().from(deliveryOrdersTable).where(eq(deliveryOrdersTable.id, (req.params.orderId as string)));
   if (!order) { res.status(404).json({ error: "Order not found" }); return; }
 
   const [driverTask] = await db.insert(driverTasksTable).values({
@@ -232,14 +232,14 @@ router.post("/me/orders/:orderId/dispatch", async (req: Request, res: Response) 
   }).returning();
 
   const [updated] = await db.update(deliveryOrdersTable).set({ status: "dispatched", taskId: driverTask.id })
-    .where(eq(deliveryOrdersTable.id, req.params.orderId)).returning();
+    .where(eq(deliveryOrdersTable.id, (req.params.orderId as string))).returning();
   res.json({ ...updated, quantityLiters: updated.quantityLiters ? Number(updated.quantityLiters) : null, totalAmount: updated.totalAmount ? Number(updated.totalAmount) : null, providerName: provider.companyName });
 });
 
 // GET /providers/me/subscriptions
 router.get("/me/subscriptions", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const subs = await db.select().from(subscriptionsTable).where(eq(subscriptionsTable.providerId, provider.id));
   res.json(subs.map(s => ({
@@ -252,7 +252,7 @@ router.get("/me/subscriptions", async (req: Request, res: Response) => {
 // GET /providers/me/drivers
 router.get("/me/drivers", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   let drivers = await db.select().from(driversTable).where(eq(driversTable.providerId, provider.id));
   if (req.query.status) drivers = drivers.filter(d => d.status === req.query.status);
@@ -272,10 +272,10 @@ router.get("/me/drivers", async (req: Request, res: Response) => {
 // POST /providers/me/drivers/:driverId/approve
 router.post("/me/drivers/:driverId/approve", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const [driver] = await db.update(driversTable).set({ status: "active" })
-    .where(and(eq(driversTable.id, req.params.driverId), eq(driversTable.providerId, provider.id))).returning();
+    .where(and(eq(driversTable.id, (req.params.driverId as string)), eq(driversTable.providerId, provider.id))).returning();
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   await db.insert(userRolesTable).values({ userId: driver.userId, role: "driver", status: "approved", profileId: driver.id }).onConflictDoNothing();
   res.json({ id: driver.id, userId: driver.userId, driverType: driver.driverType, status: driver.status, phone: driver.phone ?? null, vehicleType: driver.vehicleType ?? null, activeTaskId: null, firstName: null, lastName: null });
@@ -284,10 +284,10 @@ router.post("/me/drivers/:driverId/approve", async (req: Request, res: Response)
 // POST /providers/me/drivers/:driverId/reject
 router.post("/me/drivers/:driverId/reject", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
   const [driver] = await db.update(driversTable).set({ status: "rejected" })
-    .where(and(eq(driversTable.id, req.params.driverId), eq(driversTable.providerId, provider.id))).returning();
+    .where(and(eq(driversTable.id, (req.params.driverId as string)), eq(driversTable.providerId, provider.id))).returning();
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   res.json({ id: driver.id, userId: driver.userId, driverType: driver.driverType, status: driver.status, phone: driver.phone ?? null, vehicleType: driver.vehicleType ?? null, activeTaskId: null, firstName: null, lastName: null });
 });
@@ -295,7 +295,7 @@ router.post("/me/drivers/:driverId/reject", async (req: Request, res: Response) 
 // GET /providers/me/map
 router.get("/me/map", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "provider")) return;
-  const provider = await getProviderForUser(req.user.id);
+  const provider = await getProviderForUser(req.user!.id);
   if (!provider) { res.status(404).json({ error: "Provider not found" }); return; }
 
   const drivers = await db.select().from(driversTable).where(eq(driversTable.providerId, provider.id));

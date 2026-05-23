@@ -10,7 +10,7 @@ export type UserRoleProfileStatus = typeof UserRoleProfileStatus[keyof typeof Us
 
 
 export const UserRoleProfileStatus = {
-  active: 'active',
+  approved: 'approved',
   pending: 'pending',
   rejected: 'rejected',
   none: 'none',

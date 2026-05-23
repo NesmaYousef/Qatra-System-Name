@@ -58,7 +58,7 @@ router.get("/applications/ngos", async (req: Request, res: Response) => {
 // PATCH /admin/applications/ngos/:id/approve
 router.patch("/applications/ngos/:id/approve", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "admin")) return;
-  const { id } = req.params;
+  const { id } = req.params as Record<string, string>;
   const [ngo] = await db.update(ngosTable).set({ status: "approved" }).where(eq(ngosTable.id, id)).returning();
   if (!ngo) { res.status(404).json({ error: "Not found" }); return; }
 
@@ -70,7 +70,7 @@ router.patch("/applications/ngos/:id/approve", async (req: Request, res: Respons
 // PATCH /admin/applications/ngos/:id/reject
 router.patch("/applications/ngos/:id/reject", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "admin")) return;
-  const { id } = req.params;
+  const { id } = req.params as Record<string, string>;
   const { reason } = req.body;
   const [ngo] = await db.update(ngosTable).set({ status: "rejected", rejectionReason: reason }).where(eq(ngosTable.id, id)).returning();
   if (!ngo) { res.status(404).json({ error: "Not found" }); return; }
@@ -93,7 +93,7 @@ router.get("/applications/providers", async (req: Request, res: Response) => {
 // PATCH /admin/applications/providers/:id/approve
 router.patch("/applications/providers/:id/approve", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "admin")) return;
-  const { id } = req.params;
+  const { id } = req.params as Record<string, string>;
   const [provider] = await db.update(providersTable).set({ status: "approved" }).where(eq(providersTable.id, id)).returning();
   if (!provider) { res.status(404).json({ error: "Not found" }); return; }
   await db.insert(userRolesTable).values({ userId: provider.userId, role: "provider", status: "approved", profileId: provider.id }).onConflictDoNothing();
@@ -103,7 +103,7 @@ router.patch("/applications/providers/:id/approve", async (req: Request, res: Re
 // PATCH /admin/applications/providers/:id/reject
 router.patch("/applications/providers/:id/reject", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "admin")) return;
-  const { id } = req.params;
+  const { id } = req.params as Record<string, string>;
   const { reason } = req.body;
   const [provider] = await db.update(providersTable).set({ status: "rejected", rejectionReason: reason }).where(eq(providersTable.id, id)).returning();
   if (!provider) { res.status(404).json({ error: "Not found" }); return; }
@@ -197,7 +197,7 @@ router.get("/users", async (req: Request, res: Response) => {
 // PATCH /admin/users/:userId/role
 router.patch("/users/:userId/role", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "admin")) return;
-  const { userId } = req.params;
+  const { userId } = req.params as Record<string, string>;
   const { role } = req.body;
   const [existing] = await db.select().from(userRolesTable).where(eq(userRolesTable.userId, userId));
   let roleRow;

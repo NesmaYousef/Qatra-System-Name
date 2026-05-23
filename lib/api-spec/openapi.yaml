@@ -1729,7 +1729,7 @@ components:
           enum: [admin, ngo, provider, driver, citizen, null]
         status:
           type: string
-          enum: [active, pending, rejected, none]
+          enum: [approved, pending, rejected, none]
         profileId:
           type: ["string", "null"]
         email:

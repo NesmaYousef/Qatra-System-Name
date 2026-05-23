@@ -28,12 +28,12 @@ router.post("/register", async (req: Request, res: Response) => {
   const { zoneId, lat, lng } = req.body;
   if (!zoneId) { res.status(400).json({ error: "zoneId required" }); return; }
   const [citizen] = await db.insert(citizensTable).values({
-    userId: req.user.id,
+    userId: req.user!.id,
     zoneId,
     lat: lat ? String(lat) : null,
     lng: lng ? String(lng) : null,
   }).returning();
-  await db.insert(userRolesTable).values({ userId: req.user.id, role: "citizen", status: "approved", profileId: citizen.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "citizen", status: "approved", profileId: citizen.id }).onConflictDoNothing();
   const [zone] = await db.select().from(zonesTable).where(eq(zonesTable.id, zoneId));
   res.status(201).json({ ...citizen, zoneName: zone?.name ?? null });
 });
@@ -41,7 +41,7 @@ router.post("/register", async (req: Request, res: Response) => {
 // GET /citizens/me
 router.get("/me", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
   const [zone] = await db.select().from(zonesTable).where(eq(zonesTable.id, citizen.zoneId));
   res.json({ ...citizen, zoneName: zone?.name ?? null });
@@ -50,7 +50,7 @@ router.get("/me", async (req: Request, res: Response) => {
 // GET /citizens/me/zone
 router.get("/me/zone", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
   const [zone] = await db.select().from(zonesTable).where(eq(zonesTable.id, citizen.zoneId));
   if (!zone) { res.status(404).json({ error: "Zone not found" }); return; }
@@ -70,7 +70,7 @@ router.get("/me/zone", async (req: Request, res: Response) => {
 // POST /citizens/me/signal
 router.post("/me/signal", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
   const [signal] = await db.insert(signalsTable).values({ citizenId: citizen.id, zoneId: citizen.zoneId }).returning();
 
@@ -105,7 +105,7 @@ router.get("/me/providers", async (req: Request, res: Response) => {
 // GET /citizens/me/subscriptions
 router.get("/me/subscriptions", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
   const subs = await db.select({ sub: subscriptionsTable, provider: providersTable })
     .from(subscriptionsTable)
@@ -122,7 +122,7 @@ router.get("/me/subscriptions", async (req: Request, res: Response) => {
 // POST /citizens/me/subscriptions
 router.post("/me/subscriptions", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
   const { providerId, planName, frequency, mockPaymentToken } = req.body;
   const [sub] = await db.insert(subscriptionsTable).values({
@@ -140,16 +140,16 @@ router.post("/me/subscriptions", async (req: Request, res: Response) => {
 // DELETE /citizens/me/subscriptions/:id
 router.delete("/me/subscriptions/:id", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
-  await db.update(subscriptionsTable).set({ status: "cancelled" }).where(and(eq(subscriptionsTable.id, req.params.id), eq(subscriptionsTable.citizenId, citizen.id)));
+  await db.update(subscriptionsTable).set({ status: "cancelled" }).where(and(eq(subscriptionsTable.id, (req.params.id as string)), eq(subscriptionsTable.citizenId, citizen.id)));
   res.status(204).send();
 });
 
 // GET /citizens/me/orders
 router.get("/me/orders", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
   const orders = await db.select({ order: deliveryOrdersTable, provider: providersTable })
     .from(deliveryOrdersTable)
@@ -167,7 +167,7 @@ router.get("/me/orders", async (req: Request, res: Response) => {
 // POST /citizens/me/orders
 router.post("/me/orders", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
   const { providerId, quantityLiters, mockPaymentToken } = req.body;
   const [order] = await db.insert(deliveryOrdersTable).values({
@@ -185,7 +185,7 @@ router.post("/me/orders", async (req: Request, res: Response) => {
 // GET /citizens/me/deliveries
 router.get("/me/deliveries", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
   const orders = await db.select({ order: deliveryOrdersTable, task: driverTasksTable, provider: providersTable })
     .from(deliveryOrdersTable)
@@ -210,13 +210,13 @@ router.get("/me/deliveries", async (req: Request, res: Response) => {
 // GET /citizens/me/deliveries/:id
 router.get("/me/deliveries/:id", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const citizen = await getCitizenForUser(req.user.id);
+  const citizen = await getCitizenForUser(req.user!.id);
   if (!citizen) { res.status(404).json({ error: "Citizen not found" }); return; }
   const [row] = await db.select({ order: deliveryOrdersTable, task: driverTasksTable, provider: providersTable })
     .from(deliveryOrdersTable)
     .leftJoin(driverTasksTable, eq(deliveryOrdersTable.taskId, driverTasksTable.id))
     .leftJoin(providersTable, eq(deliveryOrdersTable.providerId, providersTable.id))
-    .where(and(eq(deliveryOrdersTable.id, req.params.id), eq(deliveryOrdersTable.citizenId, citizen.id)));
+    .where(and(eq(deliveryOrdersTable.id, (req.params.id as string)), eq(deliveryOrdersTable.citizenId, citizen.id)));
   if (!row) { res.status(404).json({ error: "Delivery not found" }); return; }
 
   let proof = null;
@@ -242,7 +242,7 @@ router.get("/me/deliveries/:id", async (req: Request, res: Response) => {
 // GET /citizens/me/driver-location/:taskId
 router.get("/me/driver-location/:taskId", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "citizen")) return;
-  const [task] = await db.select().from(driverTasksTable).where(eq(driverTasksTable.id, req.params.taskId));
+  const [task] = await db.select().from(driverTasksTable).where(eq(driverTasksTable.id, (req.params.taskId as string)));
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
   const [gps] = await db.select().from(gpsPositionsTable)
     .where(eq(gpsPositionsTable.driverId, task.driverId))

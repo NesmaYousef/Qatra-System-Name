@@ -24,21 +24,21 @@ router.post("/apply", async (req: Request, res: Response) => {
   if (!req.isAuthenticated()) { res.status(401).json({ error: "Not authenticated" }); return; }
   const { driverType, providerId, phone, vehicleType } = req.body;
   const [driver] = await db.insert(driversTable).values({
-    userId: req.user.id,
+    userId: req.user!.id,
     driverType: driverType ?? "independent",
     providerId: providerId ?? null,
     phone: phone ?? null,
     vehicleType: vehicleType ?? null,
     status: providerId ? "pending" : "active",
   }).returning();
-  await db.insert(userRolesTable).values({ userId: req.user.id, role: "driver", status: providerId ? "pending" : "approved", profileId: driver.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "driver", status: providerId ? "pending" : "approved", profileId: driver.id }).onConflictDoNothing();
   res.status(201).json({ ...driver, providerName: null });
 });
 
 // GET /drivers/me
 router.get("/me", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "driver")) return;
-  const driver = await getDriverForUser(req.user.id);
+  const driver = await getDriverForUser(req.user!.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   let providerName: string | null = null;
   if (driver.providerId) {
@@ -51,7 +51,7 @@ router.get("/me", async (req: Request, res: Response) => {
 // GET /drivers/me/dashboard
 router.get("/me/dashboard", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "driver")) return;
-  const driver = await getDriverForUser(req.user.id);
+  const driver = await getDriverForUser(req.user!.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const tasks = await db.select().from(driverTasksTable).where(eq(driverTasksTable.driverId, driver.id));
   const completed = tasks.filter(t => t.status === "delivered");
@@ -85,7 +85,7 @@ router.get("/me/dashboard", async (req: Request, res: Response) => {
 // GET /drivers/me/tasks
 router.get("/me/tasks", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "driver")) return;
-  const driver = await getDriverForUser(req.user.id);
+  const driver = await getDriverForUser(req.user!.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   let tasks = await db.select({
     task: driverTasksTable,
@@ -117,10 +117,10 @@ router.get("/me/tasks", async (req: Request, res: Response) => {
 // POST /drivers/me/tasks/:taskId/accept
 router.post("/me/tasks/:taskId/accept", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "driver")) return;
-  const driver = await getDriverForUser(req.user.id);
+  const driver = await getDriverForUser(req.user!.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const [task] = await db.update(driverTasksTable).set({ status: "pending" })
-    .where(and(eq(driverTasksTable.id, req.params.taskId), eq(driverTasksTable.driverId, driver.id))).returning();
+    .where(and(eq(driverTasksTable.id, (req.params.taskId as string)), eq(driverTasksTable.driverId, driver.id))).returning();
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
   res.json({ id: task.id, status: task.status, taskType: task.taskType, zoneId: task.zoneId ?? null, zoneName: null, providerId: task.providerId ?? null, providerName: null, scheduledAt: task.scheduledAt?.toISOString() ?? null, quantityLiters: task.quantityLiters ? Number(task.quantityLiters) : null, routeData: task.routeData ?? null, createdAt: task.createdAt.toISOString() });
 });
@@ -128,10 +128,10 @@ router.post("/me/tasks/:taskId/accept", async (req: Request, res: Response) => {
 // POST /drivers/me/tasks/:taskId/reject
 router.post("/me/tasks/:taskId/reject", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "driver")) return;
-  const driver = await getDriverForUser(req.user.id);
+  const driver = await getDriverForUser(req.user!.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const [task] = await db.update(driverTasksTable).set({ status: "rejected" })
-    .where(and(eq(driverTasksTable.id, req.params.taskId), eq(driverTasksTable.driverId, driver.id))).returning();
+    .where(and(eq(driverTasksTable.id, (req.params.taskId as string)), eq(driverTasksTable.driverId, driver.id))).returning();
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
   res.json({ id: task.id, status: task.status, taskType: task.taskType, zoneId: task.zoneId ?? null, zoneName: null, providerId: task.providerId ?? null, providerName: null, scheduledAt: task.scheduledAt?.toISOString() ?? null, quantityLiters: task.quantityLiters ? Number(task.quantityLiters) : null, routeData: task.routeData ?? null, createdAt: task.createdAt.toISOString() });
 });
@@ -139,10 +139,10 @@ router.post("/me/tasks/:taskId/reject", async (req: Request, res: Response) => {
 // PATCH /drivers/me/tasks/:taskId/start
 router.patch("/me/tasks/:taskId/start", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "driver")) return;
-  const driver = await getDriverForUser(req.user.id);
+  const driver = await getDriverForUser(req.user!.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const [task] = await db.update(driverTasksTable).set({ status: "in_progress", startedAt: new Date() })
-    .where(and(eq(driverTasksTable.id, req.params.taskId), eq(driverTasksTable.driverId, driver.id))).returning();
+    .where(and(eq(driverTasksTable.id, (req.params.taskId as string)), eq(driverTasksTable.driverId, driver.id))).returning();
   if (!task) { res.status(404).json({ error: "Task not found" }); return; }
   res.json({ id: task.id, status: task.status, taskType: task.taskType, zoneId: task.zoneId ?? null, zoneName: null, providerId: task.providerId ?? null, providerName: null, scheduledAt: task.scheduledAt?.toISOString() ?? null, quantityLiters: task.quantityLiters ? Number(task.quantityLiters) : null, routeData: task.routeData ?? null, createdAt: task.createdAt.toISOString() });
 });
@@ -150,15 +150,15 @@ router.patch("/me/tasks/:taskId/start", async (req: Request, res: Response) => {
 // POST /drivers/me/tasks/:taskId/proof
 router.post("/me/tasks/:taskId/proof", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "driver")) return;
-  const driver = await getDriverForUser(req.user.id);
+  const driver = await getDriverForUser(req.user!.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const { photoUrl, signatureUrl, notes } = req.body;
 
   await db.update(driverTasksTable).set({ status: "delivered", deliveredAt: new Date() })
-    .where(and(eq(driverTasksTable.id, req.params.taskId), eq(driverTasksTable.driverId, driver.id)));
+    .where(and(eq(driverTasksTable.id, (req.params.taskId as string)), eq(driverTasksTable.driverId, driver.id)));
 
   const [proof] = await db.insert(deliveryProofsTable).values({
-    taskId: req.params.taskId,
+    taskId: (req.params.taskId as string),
     photoUrl,
     signatureUrl: signatureUrl ?? null,
     notes: notes ?? null,
@@ -177,7 +177,7 @@ router.post("/me/tasks/:taskId/proof", async (req: Request, res: Response) => {
 // POST /drivers/me/gps
 router.post("/me/gps", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "driver")) return;
-  const driver = await getDriverForUser(req.user.id);
+  const driver = await getDriverForUser(req.user!.id);
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
   const { lat, lng, accuracy, taskId, recordedAt } = req.body;
   const [pos] = await db.insert(gpsPositionsTable).values({

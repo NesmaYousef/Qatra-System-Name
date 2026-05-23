@@ -16,7 +16,7 @@ router.get("/me", async (req: Request, res: Response) => {
   const rows = await db
     .select()
     .from(paymentsTable)
-    .where(eq(paymentsTable.userId, req.user.id))
+    .where(eq(paymentsTable.userId, req.user!.id))
     .orderBy(desc(paymentsTable.createdAt));
   res.json(rows);
 });
@@ -36,7 +36,7 @@ router.post("/initiate", async (req: Request, res: Response) => {
   const [payment] = await db
     .insert(paymentsTable)
     .values({
-      userId: req.user.id,
+      userId: req.user!.id,
       amount: String(amount),
       currency: currency ?? "USD",
       status: "pending",
@@ -56,7 +56,7 @@ router.post("/:id/confirm", async (req: Request, res: Response) => {
     return;
   }
 
-  const { id } = req.params;
+  const { id } = req.params as Record<string, string>;
   const [existing] = await db
     .select()
     .from(paymentsTable)
@@ -66,7 +66,7 @@ router.post("/:id/confirm", async (req: Request, res: Response) => {
     res.status(404).json({ error: "Payment not found" });
     return;
   }
-  if (existing.userId !== req.user.id) {
+  if (existing.userId !== req.user!.id) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }
@@ -91,7 +91,7 @@ router.get("/:id", async (req: Request, res: Response) => {
     return;
   }
 
-  const { id } = req.params;
+  const { id } = req.params as Record<string, string>;
   const [payment] = await db
     .select()
     .from(paymentsTable)
@@ -101,7 +101,7 @@ router.get("/:id", async (req: Request, res: Response) => {
     res.status(404).json({ error: "Payment not found" });
     return;
   }
-  if (payment.userId !== req.user.id) {
+  if (payment.userId !== req.user!.id) {
     res.status(403).json({ error: "Forbidden" });
     return;
   }

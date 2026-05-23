@@ -47,7 +47,7 @@ export default function ProviderMap() {
                           <span>{Number(driver.lat).toFixed(4)}, {Number(driver.lng).toFixed(4)}</span>
                         </div>
                         <div className="text-xs text-muted-foreground mt-1">
-                          Updated: {new Date(driver.updatedAt).toLocaleTimeString()}
+                          Updated: {driver.updatedAt ? new Date(driver.updatedAt).toLocaleTimeString() : "–"}
                         </div>
                       </div>
                     ))}

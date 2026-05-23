@@ -34,7 +34,7 @@ export default function RegisterCitizen() {
         setLocation("/citizen");
       },
       onError: (error) => {
-        toast({ title: "Registration Failed", description: error.error || "An error occurred.", variant: "destructive" });
+        toast({ title: "Registration Failed", description: error.message || "An error occurred.", variant: "destructive" });
       }
     });
   };

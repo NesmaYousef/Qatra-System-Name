@@ -11,8 +11,8 @@ export default function AdminApplications() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const { data: ngoApps, isLoading: isLoadingNgo } = useListNgoApplications({ query: { queryKey: getListNgoApplicationsQueryKey() } });
-  const { data: providerApps, isLoading: isLoadingProvider } = useListProviderApplications({ query: { queryKey: getListProviderApplicationsQueryKey() } });
+  const { data: ngoApps, isLoading: isLoadingNgo } = useListNgoApplications(undefined, { query: { queryKey: getListNgoApplicationsQueryKey() } });
+  const { data: providerApps, isLoading: isLoadingProvider } = useListProviderApplications(undefined, { query: { queryKey: getListProviderApplicationsQueryKey() } });
 
   const approveNgo = useApproveNgoApplication();
   const rejectNgo = useRejectNgoApplication();

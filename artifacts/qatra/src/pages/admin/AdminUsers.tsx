@@ -16,14 +16,12 @@ export default function AdminUsers() {
   const [roleFilter, setRoleFilter] = useState<string>("all");
 
   const queryParams = { 
-    page, 
     limit: 50, 
+    offset: (page - 1) * 50,
     ...(roleFilter !== "all" && { role: roleFilter as any }) 
   };
   
-  const { data, isLoading } = useListAllUsers({ 
-    query: queryParams 
-  }, { query: { queryKey: getListAllUsersQueryKey(queryParams) } });
+  const { data, isLoading } = useListAllUsers(queryParams, { query: { queryKey: getListAllUsersQueryKey(queryParams) } });
 
   const setRoleMutation = useAdminSetUserRole();
 
@@ -91,7 +89,7 @@ export default function AdminUsers() {
                         <Badge variant={user.role === 'admin' ? 'destructive' : 'secondary'}>{user.role || 'none'}</Badge>
                       </TableCell>
                       <TableCell>
-                        <Badge variant={user.status === 'active' ? 'default' : user.status === 'pending' ? 'secondary' : 'destructive'}>{user.status}</Badge>
+                        <Badge variant={user.status === 'approved' ? 'default' : user.status === 'pending' ? 'secondary' : 'destructive'}>{user.status}</Badge>
                       </TableCell>
                       <TableCell>
                         <Select 

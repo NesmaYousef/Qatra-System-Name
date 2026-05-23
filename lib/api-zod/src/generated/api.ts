@@ -102,7 +102,7 @@ export const LogoutMobileSessionResponse = zod.object({
 export const GetMyRoleResponse = zod.object({
   "userId": zod.string(),
   "role": zod.union([zod.literal('admin'),zod.literal('ngo'),zod.literal('provider'),zod.literal('driver'),zod.literal('citizen'),zod.literal(null)]).nullable(),
-  "status": zod.enum(['active', 'pending', 'rejected', 'none']),
+  "status": zod.enum(['approved', 'pending', 'rejected', 'none']),
   "profileId": zod.string().nullish(),
   "email": zod.string().nullish(),
   "firstName": zod.string().nullish(),
@@ -120,7 +120,7 @@ export const AssignMyRoleBody = zod.object({
 export const AssignMyRoleResponse = zod.object({
   "userId": zod.string(),
   "role": zod.union([zod.literal('admin'),zod.literal('ngo'),zod.literal('provider'),zod.literal('driver'),zod.literal('citizen'),zod.literal(null)]).nullable(),
-  "status": zod.enum(['active', 'pending', 'rejected', 'none']),
+  "status": zod.enum(['approved', 'pending', 'rejected', 'none']),
   "profileId": zod.string().nullish(),
   "email": zod.string().nullish(),
   "firstName": zod.string().nullish(),
@@ -362,7 +362,7 @@ export const ListAllUsersResponse = zod.object({
   "items": zod.array(zod.object({
   "userId": zod.string(),
   "role": zod.union([zod.literal('admin'),zod.literal('ngo'),zod.literal('provider'),zod.literal('driver'),zod.literal('citizen'),zod.literal(null)]).nullable(),
-  "status": zod.enum(['active', 'pending', 'rejected', 'none']),
+  "status": zod.enum(['approved', 'pending', 'rejected', 'none']),
   "profileId": zod.string().nullish(),
   "email": zod.string().nullish(),
   "firstName": zod.string().nullish(),
@@ -386,7 +386,7 @@ export const AdminSetUserRoleBody = zod.object({
 export const AdminSetUserRoleResponse = zod.object({
   "userId": zod.string(),
   "role": zod.union([zod.literal('admin'),zod.literal('ngo'),zod.literal('provider'),zod.literal('driver'),zod.literal('citizen'),zod.literal(null)]).nullable(),
-  "status": zod.enum(['active', 'pending', 'rejected', 'none']),
+  "status": zod.enum(['approved', 'pending', 'rejected', 'none']),
   "profileId": zod.string().nullish(),
   "email": zod.string().nullish(),
   "firstName": zod.string().nullish(),
