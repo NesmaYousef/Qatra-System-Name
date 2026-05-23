@@ -9,11 +9,11 @@ import {
   zonesTable,
   distributionTasksTable,
   driversTable,
-  gpsPositionsTable,
   usersTable,
 } from "@workspace/db";
-import { eq, sql, desc, and, gte, isNotNull } from "drizzle-orm";
+import { eq, sql, desc, gte } from "drizzle-orm";
 import { guardRole } from "../middlewares/requireRole";
+import { writeAuditLog, createNotification } from "../lib/events";
 
 const router = Router();
 
@@ -21,14 +21,13 @@ const router = Router();
 router.get("/dashboard", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "admin")) return;
 
-  const [[pendingNgo], [pendingProvider], [activeTasks], [driversOnRoute], [zonesHigh], config] =
+  const [[pendingNgo], [pendingProvider], [activeTasks], [driversOnRoute], [zonesHigh]] =
     await Promise.all([
       db.select({ count: sql<number>`count(*)` }).from(ngosTable).where(eq(ngosTable.status, "pending")),
       db.select({ count: sql<number>`count(*)` }).from(providersTable).where(eq(providersTable.status, "pending")),
       db.select({ count: sql<number>`count(*)` }).from(distributionTasksTable).where(eq(distributionTasksTable.status, "in_progress")),
       db.select({ count: sql<number>`count(*)` }).from(driversTable).where(eq(driversTable.status, "active")),
       db.select({ count: sql<number>`count(*)` }).from(zonesTable).where(gte(zonesTable.signalCount, 5)),
-      db.select().from(systemConfigTable).where(eq(systemConfigTable.id, "default")),
     ]);
 
   res.json({
@@ -45,13 +44,12 @@ router.get("/dashboard", async (req: Request, res: Response) => {
 router.get("/applications/ngos", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "admin")) return;
   const status = req.query.status as string | undefined;
-  let query = db.select().from(ngosTable).orderBy(desc(ngosTable.createdAt));
   if (status) {
     const rows = await db.select().from(ngosTable).where(eq(ngosTable.status, status as "pending" | "approved" | "rejected")).orderBy(desc(ngosTable.createdAt));
     res.json(rows);
     return;
   }
-  const rows = await query;
+  const rows = await db.select().from(ngosTable).orderBy(desc(ngosTable.createdAt));
   res.json(rows);
 });
 
@@ -62,9 +60,27 @@ router.patch("/applications/ngos/:id/approve", async (req: Request, res: Respons
   const [ngo] = await db.update(ngosTable).set({ status: "approved" }).where(eq(ngosTable.id, id)).returning();
   if (!ngo) { res.status(404).json({ error: "Not found" }); return; }
 
-  // Create user role
   await db.insert(userRolesTable).values({ userId: ngo.userId, role: "ngo", status: "approved", profileId: ngo.id })
     .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "ngo", status: "approved", profileId: ngo.id, updatedAt: new Date() } });
+
+  await Promise.all([
+    writeAuditLog({
+      actorId: req.user!.id,
+      actorRole: "admin",
+      action: "approve",
+      entityType: "ngo_application",
+      entityId: ngo.id,
+      metadata: { orgName: ngo.orgName },
+    }),
+    createNotification({
+      userId: ngo.userId,
+      type: "application_approved",
+      message: `Your NGO application for "${ngo.orgName}" has been approved. You can now access the NGO portal.`,
+      entityId: ngo.id,
+      entityType: "ngo",
+    }),
+  ]);
+
   res.json(ngo);
 });
 
@@ -75,6 +91,25 @@ router.patch("/applications/ngos/:id/reject", async (req: Request, res: Response
   const { reason } = req.body;
   const [ngo] = await db.update(ngosTable).set({ status: "rejected", rejectionReason: reason }).where(eq(ngosTable.id, id)).returning();
   if (!ngo) { res.status(404).json({ error: "Not found" }); return; }
+
+  await Promise.all([
+    writeAuditLog({
+      actorId: req.user!.id,
+      actorRole: "admin",
+      action: "reject",
+      entityType: "ngo_application",
+      entityId: ngo.id,
+      metadata: { orgName: ngo.orgName, reason },
+    }),
+    createNotification({
+      userId: ngo.userId,
+      type: "application_rejected",
+      message: `Your NGO application for "${ngo.orgName}" was not approved${reason ? `: ${reason}` : "."}`,
+      entityId: ngo.id,
+      entityType: "ngo",
+    }),
+  ]);
+
   res.json(ngo);
 });
 
@@ -97,8 +132,28 @@ router.patch("/applications/providers/:id/approve", async (req: Request, res: Re
   const { id } = req.params as Record<string, string>;
   const [provider] = await db.update(providersTable).set({ status: "approved" }).where(eq(providersTable.id, id)).returning();
   if (!provider) { res.status(404).json({ error: "Not found" }); return; }
+
   await db.insert(userRolesTable).values({ userId: provider.userId, role: "provider", status: "approved", profileId: provider.id })
     .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "provider", status: "approved", profileId: provider.id, updatedAt: new Date() } });
+
+  await Promise.all([
+    writeAuditLog({
+      actorId: req.user!.id,
+      actorRole: "admin",
+      action: "approve",
+      entityType: "provider_application",
+      entityId: provider.id,
+      metadata: { companyName: provider.companyName },
+    }),
+    createNotification({
+      userId: provider.userId,
+      type: "application_approved",
+      message: `Your service provider application for "${provider.companyName}" has been approved. You can now access the Provider portal.`,
+      entityId: provider.id,
+      entityType: "provider",
+    }),
+  ]);
+
   res.json(provider);
 });
 
@@ -109,6 +164,25 @@ router.patch("/applications/providers/:id/reject", async (req: Request, res: Res
   const { reason } = req.body;
   const [provider] = await db.update(providersTable).set({ status: "rejected", rejectionReason: reason }).where(eq(providersTable.id, id)).returning();
   if (!provider) { res.status(404).json({ error: "Not found" }); return; }
+
+  await Promise.all([
+    writeAuditLog({
+      actorId: req.user!.id,
+      actorRole: "admin",
+      action: "reject",
+      entityType: "provider_application",
+      entityId: provider.id,
+      metadata: { companyName: provider.companyName, reason },
+    }),
+    createNotification({
+      userId: provider.userId,
+      type: "application_rejected",
+      message: `Your service provider application for "${provider.companyName}" was not approved${reason ? `: ${reason}` : "."}`,
+      entityId: provider.id,
+      entityType: "provider",
+    }),
+  ]);
+
   res.json(provider);
 });
 
@@ -137,9 +211,18 @@ router.patch("/system-config", async (req: Request, res: Response) => {
   for (const f of fields) {
     if (req.body[f] !== undefined) patch[f] = req.body[f];
   }
-  // Ensure the default row exists before updating (upsert semantics)
   await db.insert(systemConfigTable).values({ id: "default" }).onConflictDoNothing();
   const [config] = await db.update(systemConfigTable).set(patch).where(eq(systemConfigTable.id, "default")).returning();
+
+  await writeAuditLog({
+    actorId: req.user!.id,
+    actorRole: "admin",
+    action: "update_system_config",
+    entityType: "system_config",
+    entityId: "default",
+    metadata: patch,
+  });
+
   res.json({
     signalDensityWeight: Number(config.signalDensityWeight),
     daysSinceDeliveryWeight: Number(config.daysSinceDeliveryWeight),
@@ -159,7 +242,13 @@ router.get("/audit-log", async (req: Request, res: Response) => {
     db.select().from(auditLogTable).orderBy(desc(auditLogTable.createdAt)).limit(limit).offset(offset),
     db.select({ count: sql<number>`count(*)` }).from(auditLogTable),
   ]);
-  res.json({ items, total: Number(count) });
+  res.json({
+    items: items.map(e => ({
+      ...e,
+      createdAt: e.createdAt.toISOString(),
+    })),
+    total: Number(count),
+  });
 });
 
 // GET /admin/users
@@ -167,20 +256,17 @@ router.get("/users", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "admin")) return;
   const limit = parseInt(String(req.query.limit ?? "50"));
   const offset = parseInt(String(req.query.offset ?? "0"));
-  const roleFilter = req.query.role as string | undefined;
-
-  let usersQuery = db.select({
-    userId: usersTable.id,
-    email: usersTable.email,
-    firstName: usersTable.firstName,
-    lastName: usersTable.lastName,
-    role: userRolesTable.role,
-    status: userRolesTable.status,
-    profileId: userRolesTable.profileId,
-  }).from(usersTable).leftJoin(userRolesTable, eq(usersTable.id, userRolesTable.userId));
 
   const [items, [{ count }]] = await Promise.all([
-    usersQuery.limit(limit).offset(offset),
+    db.select({
+      userId: usersTable.id,
+      email: usersTable.email,
+      firstName: usersTable.firstName,
+      lastName: usersTable.lastName,
+      role: userRolesTable.role,
+      status: userRolesTable.status,
+      profileId: userRolesTable.profileId,
+    }).from(usersTable).leftJoin(userRolesTable, eq(usersTable.id, userRolesTable.userId)).limit(limit).offset(offset),
     db.select({ count: sql<number>`count(*)` }).from(usersTable),
   ]);
 
@@ -207,6 +293,16 @@ router.patch("/users/:userId/role", async (req: Request, res: Response) => {
     .onConflictDoUpdate({ target: userRolesTable.userId, set: { role, status: "approved", updatedAt: new Date() } })
     .returning();
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
+
+  await writeAuditLog({
+    actorId: req.user!.id,
+    actorRole: "admin",
+    action: "assign_role",
+    entityType: "user",
+    entityId: userId,
+    metadata: { role },
+  });
+
   res.json({
     userId,
     role: roleRow.role,

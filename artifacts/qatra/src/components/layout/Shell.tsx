@@ -3,12 +3,14 @@ import { useAuth } from "@workspace/replit-auth-web";
 import { LogOut, Bell, Menu, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
-import { useGetCurrentAuthUser, useGetMyRole } from "@workspace/api-client-react";
+import { useGetCurrentAuthUser, useGetMyRole, useListNotifications } from "@workspace/api-client-react";
 
 export function Shell({ children, role }: { children: React.ReactNode; role: string }) {
   const { logout } = useAuth();
   const { data: userEnv } = useGetCurrentAuthUser();
   const { data: roleProfile } = useGetMyRole();
+  const { data: notifications } = useListNotifications({ unreadOnly: true });
+  const unreadCount = notifications?.length ?? 0;
 
   const user = userEnv?.user;
   
@@ -71,8 +73,13 @@ export function Shell({ children, role }: { children: React.ReactNode; role: str
             </div>
             <nav className="flex items-center space-x-2">
               <Button variant="ghost" size="icon" asChild>
-                <Link href="/notifications">
+                <Link href="/notifications" className="relative">
                   <Bell className="h-4 w-4" />
+                  {unreadCount > 0 && (
+                    <span className="absolute -top-0.5 -right-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-[9px] font-bold text-destructive-foreground leading-none">
+                      {unreadCount > 9 ? "9+" : unreadCount}
+                    </span>
+                  )}
                   <span className="sr-only">Notifications</span>
                 </Link>
               </Button>
