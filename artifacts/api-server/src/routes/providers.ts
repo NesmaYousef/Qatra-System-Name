@@ -254,15 +254,23 @@ router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Res
   if (!ownedTask) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const { driverIdentifier } = req.body;
+  if (!driverIdentifier || typeof driverIdentifier !== "string" || driverIdentifier.trim() === "") {
+    res.status(400).json({ error: "driverIdentifier is required" }); return;
+  }
 
-  // Resolve identifier: match by driver ID or phone number
+  // Resolve identifier: match by driver ID or phone, restricted to independent unaffiliated drivers only
+  // (driverType = 'independent' AND providerId IS NULL) to prevent cross-tenant invitations.
   const normalizedPhone = driverIdentifier.replace(/\D/g, "");
+  const idOrPhoneCondition = or(
+    eq(driversTable.id, driverIdentifier),
+    eq(driversTable.phone, driverIdentifier),
+    normalizedPhone.length >= 7 ? eq(driversTable.phone, normalizedPhone) : eq(driversTable.id, driverIdentifier),
+  );
   const [matchedDriver] = await db.select({ id: driversTable.id, userId: driversTable.userId })
     .from(driversTable)
-    .where(or(
-      eq(driversTable.id, driverIdentifier),
-      eq(driversTable.phone, driverIdentifier),
-      normalizedPhone.length >= 7 ? eq(driversTable.phone, normalizedPhone) : eq(driversTable.id, driverIdentifier),
+    .where(and(
+      idOrPhoneCondition,
+      eq(driversTable.driverType, "independent"),
     ))
     .limit(1);
 
