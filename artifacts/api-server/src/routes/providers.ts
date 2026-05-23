@@ -13,9 +13,10 @@ import {
   citizensTable,
   userRolesTable,
   driverInvitationsTable,
+  deliveryProofsTable,
   usersTable,
 } from "@workspace/db";
-import { eq, and, desc, inArray } from "drizzle-orm";
+import { eq, and, desc, inArray, or } from "drizzle-orm";
 import { guardRole } from "../middlewares/requireRole";
 import { createNotification } from "../lib/events";
 
@@ -253,24 +254,42 @@ router.post("/me/ngo-tasks/:taskId/invite-driver", async (req: Request, res: Res
   if (!ownedTask) { res.status(403).json({ error: "Forbidden" }); return; }
 
   const { driverIdentifier } = req.body;
+
+  // Resolve identifier: match by driver ID or phone number
+  const normalizedPhone = driverIdentifier.replace(/\D/g, "");
+  const [matchedDriver] = await db.select({ id: driversTable.id, userId: driversTable.userId })
+    .from(driversTable)
+    .where(or(
+      eq(driversTable.id, driverIdentifier),
+      eq(driversTable.phone, driverIdentifier),
+      normalizedPhone.length >= 7 ? eq(driversTable.phone, normalizedPhone) : eq(driversTable.id, driverIdentifier),
+    ))
+    .limit(1);
+
   const [invitation] = await db.insert(driverInvitationsTable).values({
     taskId: (req.params.taskId as string),
     driverIdentifier,
+    driverId: matchedDriver?.id ?? null,
     status: "pending",
   }).returning();
 
-  // If we can resolve the identifier to a known driver user, notify them
-  const [matchedDriver] = await db.select({ userId: driversTable.userId })
-    .from(driversTable)
-    .where(eq(driversTable.id, driverIdentifier))
-    .limit(1);
+  // If the identifier resolved to a known in-app driver, create an actionable driverTask
+  // with status "invitation_pending" so the driver can accept or decline from their portal.
   if (matchedDriver) {
+    const [inviteTask] = await db.insert(driverTasksTable).values({
+      driverId: matchedDriver.id,
+      providerNgoTaskId: ownedTask.id,
+      taskType: "humanitarian",
+      providerId: provider.id,
+      status: "invitation_pending",
+    }).returning();
+
     await createNotification({
       userId: matchedDriver.userId,
       type: "task_invitation",
-      message: `${provider.companyName} has invited you to take on a delivery task.`,
-      entityId: invitation.id,
-      entityType: "driver_invitation",
+      message: `${provider.companyName} has invited you to take on a delivery task. Task ID: ${inviteTask.id.slice(0, 8)}.`,
+      entityId: inviteTask.id,
+      entityType: "driver_task",
     });
   }
 
@@ -477,6 +496,26 @@ router.get("/me/map", async (req: Request, res: Response) => {
     }];
   });
 
+  // Fetch real delivery proofs for tasks belonging to this provider
+  let proofs: { proofId: string; taskId: string; photoUrl: string; submittedAt: string }[] = [];
+  if (driverIds.length > 0) {
+    const providerTasks = await db.select({ id: driverTasksTable.id })
+      .from(driverTasksTable)
+      .where(and(eq(driverTasksTable.providerId, provider.id), inArray(driverTasksTable.driverId, driverIds)));
+    const taskIds = providerTasks.map(t => t.id);
+    if (taskIds.length > 0) {
+      const rawProofs = await db.select().from(deliveryProofsTable)
+        .where(inArray(deliveryProofsTable.taskId, taskIds))
+        .orderBy(desc(deliveryProofsTable.submittedAt));
+      proofs = rawProofs.map(p => ({
+        proofId: p.id,
+        taskId: p.taskId,
+        photoUrl: p.photoUrl,
+        submittedAt: p.submittedAt.toISOString(),
+      }));
+    }
+  }
+
   res.json({
     drivers: driversWithGps,
     zones: zones.map(z => ({
@@ -486,7 +525,7 @@ router.get("/me/map", async (req: Request, res: Response) => {
       signalCount: z.signalCount ?? 0,
       boundary: z.boundary ?? null,
     })),
-    proofs: [],
+    proofs,
   });
 });
 
