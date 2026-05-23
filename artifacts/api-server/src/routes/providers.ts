@@ -146,7 +146,7 @@ router.get("/me/dashboard/commercial", async (req: Request, res: Response) => {
   const topSubscriptionPlans = Object.entries(planCounts)
     .sort(([, a], [, b]) => b - a)
     .slice(0, 5)
-    .map(([name, count]) => ({ name, count }));
+    .map(([planName, subscriberCount]) => ({ planName, subscriberCount }));
 
   res.json({
     revenueTotal: revenue,
