@@ -33,7 +33,8 @@ router.post("/register", async (req: Request, res: Response) => {
     lat: lat ? String(lat) : null,
     lng: lng ? String(lng) : null,
   }).returning();
-  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "citizen", status: "approved", profileId: citizen.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "citizen", status: "approved", profileId: citizen.id })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "citizen", status: "approved", profileId: citizen.id, updatedAt: new Date() } });
   const [zone] = await db.select().from(zonesTable).where(eq(zonesTable.id, zoneId));
   res.status(201).json({ ...citizen, zoneName: zone?.name ?? null });
 });

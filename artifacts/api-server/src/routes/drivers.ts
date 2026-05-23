@@ -31,7 +31,9 @@ router.post("/apply", async (req: Request, res: Response) => {
     vehicleType: vehicleType ?? null,
     status: providerId ? "pending" : "active",
   }).returning();
-  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "driver", status: providerId ? "pending" : "approved", profileId: driver.id }).onConflictDoNothing();
+  const driverStatus = providerId ? "pending" : "approved";
+  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "driver", status: driverStatus, profileId: driver.id })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "driver", status: driverStatus, profileId: driver.id, updatedAt: new Date() } });
   res.status(201).json({ ...driver, providerName: null });
 });
 

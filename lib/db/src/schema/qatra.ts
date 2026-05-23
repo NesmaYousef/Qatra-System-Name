@@ -10,6 +10,7 @@ import {
   jsonb,
   pgEnum,
   index,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -132,7 +133,7 @@ export const userRolesTable = pgTable(
       .$onUpdate(() => new Date()),
   },
   (table) => [
-    index("idx_user_roles_user_id").on(table.userId),
+    uniqueIndex("uq_user_roles_user_id").on(table.userId),
     index("idx_user_roles_role").on(table.role),
   ],
 );

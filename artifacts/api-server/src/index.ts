@@ -39,8 +39,8 @@ async function bootstrapAdmin() {
       .insert(userRolesTable)
       .values({ userId: firstAdminUserId, role: "admin", status: "approved" })
       .onConflictDoUpdate({
-        target: [userRolesTable.userId],
-        set: { role: "admin", status: "approved" },
+        target: userRolesTable.userId,
+        set: { role: "admin", status: "approved", updatedAt: new Date() },
       });
 
     logger.info({ userId: firstAdminUserId }, "Bootstrapped initial admin user");

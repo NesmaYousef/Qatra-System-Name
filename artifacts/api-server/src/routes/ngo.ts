@@ -43,7 +43,8 @@ router.post("/apply", async (req: Request, res: Response) => {
   }).returning();
 
   // Create pending role
-  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "ngo", status: "pending", profileId: ngo.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "ngo", status: "pending", profileId: ngo.id })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "ngo", status: "pending", profileId: ngo.id, updatedAt: new Date() } });
 
   res.status(201).json(ngo);
 });

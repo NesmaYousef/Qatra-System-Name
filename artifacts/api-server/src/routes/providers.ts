@@ -37,7 +37,8 @@ router.post("/apply", async (req: Request, res: Response) => {
     operatingModes: operatingModes ?? ["humanitarian"],
     status: "pending",
   }).returning();
-  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "provider", status: "pending", profileId: provider.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: req.user!.id, role: "provider", status: "pending", profileId: provider.id })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "provider", status: "pending", profileId: provider.id, updatedAt: new Date() } });
   res.status(201).json(provider);
 });
 
@@ -284,7 +285,8 @@ router.post("/me/drivers/:driverId/approve", async (req: Request, res: Response)
   const [driver] = await db.update(driversTable).set({ status: "active" })
     .where(and(eq(driversTable.id, (req.params.driverId as string)), eq(driversTable.providerId, provider.id))).returning();
   if (!driver) { res.status(404).json({ error: "Driver not found" }); return; }
-  await db.insert(userRolesTable).values({ userId: driver.userId, role: "driver", status: "approved", profileId: driver.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: driver.userId, role: "driver", status: "approved", profileId: driver.id })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "driver", status: "approved", profileId: driver.id, updatedAt: new Date() } });
   res.json({ id: driver.id, userId: driver.userId, driverType: driver.driverType, status: driver.status, phone: driver.phone ?? null, vehicleType: driver.vehicleType ?? null, activeTaskId: null, firstName: null, lastName: null });
 });
 

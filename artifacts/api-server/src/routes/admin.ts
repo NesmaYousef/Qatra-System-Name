@@ -63,7 +63,8 @@ router.patch("/applications/ngos/:id/approve", async (req: Request, res: Respons
   if (!ngo) { res.status(404).json({ error: "Not found" }); return; }
 
   // Create user role
-  await db.insert(userRolesTable).values({ userId: ngo.userId, role: "ngo", status: "approved", profileId: ngo.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: ngo.userId, role: "ngo", status: "approved", profileId: ngo.id })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "ngo", status: "approved", profileId: ngo.id, updatedAt: new Date() } });
   res.json(ngo);
 });
 
@@ -96,7 +97,8 @@ router.patch("/applications/providers/:id/approve", async (req: Request, res: Re
   const { id } = req.params as Record<string, string>;
   const [provider] = await db.update(providersTable).set({ status: "approved" }).where(eq(providersTable.id, id)).returning();
   if (!provider) { res.status(404).json({ error: "Not found" }); return; }
-  await db.insert(userRolesTable).values({ userId: provider.userId, role: "provider", status: "approved", profileId: provider.id }).onConflictDoNothing();
+  await db.insert(userRolesTable).values({ userId: provider.userId, role: "provider", status: "approved", profileId: provider.id })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { role: "provider", status: "approved", profileId: provider.id, updatedAt: new Date() } });
   res.json(provider);
 });
 
@@ -201,13 +203,9 @@ router.patch("/users/:userId/role", async (req: Request, res: Response) => {
   if (!await guardRole(req, res, "admin")) return;
   const { userId } = req.params as Record<string, string>;
   const { role } = req.body;
-  const [existing] = await db.select().from(userRolesTable).where(eq(userRolesTable.userId, userId));
-  let roleRow;
-  if (existing) {
-    [roleRow] = await db.update(userRolesTable).set({ role, status: "approved" }).where(eq(userRolesTable.userId, userId)).returning();
-  } else {
-    [roleRow] = await db.insert(userRolesTable).values({ userId, role, status: "approved" }).returning();
-  }
+  const [roleRow] = await db.insert(userRolesTable).values({ userId, role, status: "approved" })
+    .onConflictDoUpdate({ target: userRolesTable.userId, set: { role, status: "approved", updatedAt: new Date() } })
+    .returning();
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
   res.json({
     userId,
